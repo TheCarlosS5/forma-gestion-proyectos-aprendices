@@ -1,0 +1,261 @@
+{
+  "info": {
+    "name": "Forma API — Proyecto 11 ADSO",
+    "_postman_id": "forma-adso-proyecto-11-api",
+    "description": "Colección Postman secuencial para validar de principio a fin los servicios REST de Forma (Autenticación, Workspace, Usuarios, Equipos, Proyectos, Tareas, Comentarios, Entregables, Evidencias, Asistente IA y limpieza/cierre de sesión).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://127.0.0.1:3001" },
+    { "key": "createdTeamId", "value": "" },
+    { "key": "createdProjectId", "value": "" },
+    { "key": "createdTaskId", "value": "" },
+    { "key": "createdDeliverableId", "value": "" },
+    { "key": "createdEvidenceId", "value": "" },
+    { "key": "createdDraftId", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "1. Salud y Autenticación",
+      "item": [
+        {
+          "name": "GET Health & DB Status",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('DB connected', () => pm.expect(pm.response.json().db.connected).to.eql(true));"], "type": "text/javascript" } }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/health" }
+        },
+        {
+          "name": "GET OpenAPI Specification",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('OpenAPI 3.0.3', () => pm.expect(pm.response.json().openapi).to.eql('3.0.3'));"], "type": "text/javascript" } }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/openapi.json" }
+        },
+        {
+          "name": "POST Login Instructor",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Rol instructor', () => pm.expect(pm.response.json().user.role).to.eql('instructor'));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"email\": \"instructor@forma.demo\",\n  \"password\": \"FormaDemo2026!\"\n}" },
+            "url": "{{baseUrl}}/api/login"
+          }
+        },
+        {
+          "name": "GET Session Activa",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Usuario autenticado', () => pm.expect(pm.response.json().user.email).to.eql('instructor@forma.demo'));"], "type": "text/javascript" } }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/session" }
+        },
+        {
+          "name": "GET Workspace Completo",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Contiene proyectos, tareas y dbInfo', () => { const d = pm.response.json(); pm.expect(d.projects).to.be.an('array'); pm.expect(d.tasks).to.be.an('array'); pm.expect(d.dbInfo.connected).to.eql(true); });"], "type": "text/javascript" } }
+          ],
+          "request": { "method": "GET", "url": "{{baseUrl}}/api/workspace" }
+        }
+      ]
+    },
+    {
+      "name": "2. Usuarios y Equipos",
+      "item": [
+        {
+          "name": "POST Crear Aprendiz",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 201 o 409 si ya existía', () => pm.expect([201, 409]).to.include(pm.response.code));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Aprendiz Postman\",\n  \"email\": \"postman.aprendiz@sena.edu.co\",\n  \"role\": \"learner\",\n  \"password\": \"FormaDemo2026!\"\n}" },
+            "url": "{{baseUrl}}/api/users"
+          }
+        },
+        {
+          "name": "POST Crear Equipo",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('createdTeamId', pm.response.json().id);"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Equipo QA Postman\",\n  \"description\": \"Equipo creado desde colección Postman\",\n  \"color\": \"blue\",\n  \"members\": [{ \"userId\": \"demo-learner\", \"responsibility\": \"Pruebas API\" }]\n}" },
+            "url": "{{baseUrl}}/api/teams"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Proyectos, Tareas y Comentarios",
+      "item": [
+        {
+          "name": "POST Crear Proyecto",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('createdProjectId', pm.response.json().id);"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Proyecto Validación Postman\",\n  \"description\": \"Proyecto de prueba creado vía API REST\",\n  \"category\": \"Calidad de software\",\n  \"teamId\": \"{{createdTeamId}}\",\n  \"ficha\": \"2904112\",\n  \"sprint\": \"Sprint 2\"\n}" },
+            "url": "{{baseUrl}}/api/projects"
+          }
+        },
+        {
+          "name": "POST Crear Tarea Kanban",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('createdTaskId', pm.response.json().id);"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"projectId\": \"{{createdProjectId}}\",\n  \"title\": \"Validar endpoints con Postman\",\n  \"description\": \"Ejecutar colección completa con aserciones HTTP\",\n  \"status\": \"in_progress\",\n  \"priority\": \"high\",\n  \"assigneeId\": \"demo-learner\"\n}" },
+            "url": "{{baseUrl}}/api/tasks"
+          }
+        },
+        {
+          "name": "PATCH Mover Tarea a En Revisión",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Estado review', () => pm.expect(pm.response.json().status).to.eql('review'));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"review\"\n}" },
+            "url": "{{baseUrl}}/api/tasks/{{createdTaskId}}"
+          }
+        },
+        {
+          "name": "POST Comentar Tarea",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"body\": \"Comentario registrado desde Postman para verificar trazabilidad.\"\n}" },
+            "url": "{{baseUrl}}/api/tasks/{{createdTaskId}}/comments"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Entregables y Evidencias",
+      "item": [
+        {
+          "name": "POST Crear Entregable",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('createdDeliverableId', pm.response.json().id);"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"projectId\": \"{{createdProjectId}}\",\n  \"title\": \"Entregable Postman Sprint 2\",\n  \"description\": \"Validación automatizada de endpoints.\"\n}" },
+            "url": "{{baseUrl}}/api/deliverables"
+          }
+        },
+        {
+          "name": "POST Evidencia con Enlace GitHub",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('createdEvidenceId', pm.response.json().id);"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"deliverableId\": \"{{createdDeliverableId}}\",\n  \"title\": \"Pruebas Postman Sprint 2\",\n  \"description\": \"Colección de endpoints validada\",\n  \"url\": \"https://github.com/sena-adso-2904112/sistema-inventarios\"\n}" },
+            "url": "{{baseUrl}}/api/evidences"
+          }
+        },
+        {
+          "name": "PATCH Revisar Evidencia",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Aprobada', () => pm.expect(pm.response.json().status).to.eql('approved'));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"status\": \"approved\",\n  \"reviewNote\": \"Validado correctamente en Postman.\"\n}" },
+            "url": "{{baseUrl}}/api/evidences/{{createdEvidenceId}}/review"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Asistente IA",
+      "item": [
+        {
+          "name": "POST Generar Historia de Usuario",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Incluye criterios', () => pm.expect(pm.response.json().text).to.match(/criterios/i));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"projectId\": \"{{createdProjectId}}\",\n  \"kind\": \"story\",\n  \"prompt\": \"Exportar reporte kardex en CSV filtrado por categoría\"\n}" },
+            "url": "{{baseUrl}}/api/ai"
+          }
+        },
+        {
+          "name": "POST Guardar Borrador IA",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('createdDraftId', pm.response.json().id);"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"projectId\": \"{{createdProjectId}}\",\n  \"kind\": \"story\",\n  \"text\": \"Historia guardada desde Postman con criterios de aceptación.\",\n  \"prompt\": \"Exportar reporte kardex en CSV\",\n  \"model\": \"local-template\"\n}" },
+            "url": "{{baseUrl}}/api/ai/drafts"
+          }
+        },
+        {
+          "name": "POST Generar Resumen de Avance",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"projectId\": \"{{createdProjectId}}\",\n  \"kind\": \"summary\"\n}" },
+            "url": "{{baseUrl}}/api/ai"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Limpieza y Cierre de Sesión",
+      "item": [
+        {
+          "name": "DELETE Borrador IA de Prueba",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 204', () => pm.response.to.have.status(204));"], "type": "text/javascript" } }
+          ],
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/ai/drafts/{{createdDraftId}}" }
+        },
+        {
+          "name": "DELETE Proyecto de Prueba",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 204', () => pm.response.to.have.status(204));"], "type": "text/javascript" } }
+          ],
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/projects/{{createdProjectId}}" }
+        },
+        {
+          "name": "DELETE Equipo de Prueba",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 204', () => pm.response.to.have.status(204));"], "type": "text/javascript" } }
+          ],
+          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/teams/{{createdTeamId}}" }
+        },
+        {
+          "name": "POST Logout",
+          "event": [
+            { "listen": "test", "script": { "exec": ["pm.test('Status 204', () => pm.response.to.have.status(204));"], "type": "text/javascript" } }
+          ],
+          "request": { "method": "POST", "url": "{{baseUrl}}/api/logout" }
+        }
+      ]
+    }
+  ]
+}
