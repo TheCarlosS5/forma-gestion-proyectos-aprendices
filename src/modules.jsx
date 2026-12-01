@@ -1181,12 +1181,15 @@ export function Assistant(props) {
   const [showAiConfig, setShowAiConfig] = useState(false);
   const [browserKey, setBrowserKey] = useState(() => localStorage.getItem('forma_gemini_key') || '');
   const [keyInput, setKeyInput] = useState(() => localStorage.getItem('forma_gemini_key') || '');
-  const [selectedModel, setSelectedModel] = useState(() => localStorage.getItem('forma_gemini_model') || aiStatus?.model || 'gemini-2.5-flash');
+  const [discoveredModels, setDiscoveredModels] = useState(EMPTY_ITEMS);
+  const [selectedModel, setSelectedModel] = useState(() => localStorage.getItem('forma_gemini_model') || aiStatus?.model || 'gemini-3.5-flash-lite');
   const [configFeedback, setConfigFeedback] = useState('');
 
   const source = projectId || activeProject || projects[0]?.id || '';
   const saved = aiDrafts.filter(item => item.projectId === source && item.kind === kind);
-  const availableModels = aiStatus?.models?.length ? aiStatus.models : ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+  const availableModels = discoveredModels.length
+    ? discoveredModels
+    : (aiStatus?.models?.length ? aiStatus.models : ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite']);
   const activeEngineLabel = browserKey
     ? `Google AI Studio (este navegador) · ${selectedModel}`
     : aiStatus?.configured
@@ -1272,7 +1275,14 @@ export function Assistant(props) {
         headers: keyInput.trim() ? undefined : aiHeaders(),
         body: { apiKey: keyInput.trim(), model: selectedModel },
       });
-      setConfigFeedback(`Conexión exitosa con ${result.model} (${result.latencyMs} ms).`);
+      if (Array.isArray(result.models) && result.models.length) {
+        setDiscoveredModels(result.models);
+      }
+      if (result.model) {
+        setSelectedModel(result.model);
+        localStorage.setItem('forma_gemini_model', result.model);
+      }
+      setConfigFeedback(`Conexión exitosa con ${result.model} (${result.latencyMs} ms). Solo modelos de texto gratuitos.`);
       notify?.('Conexión verificada con Google AI Studio');
     } catch (failure) {
       setError(failure.message || 'No se pudo conectar con Google AI Studio.');
@@ -1365,7 +1375,7 @@ export function Assistant(props) {
               <input id={id} type="password" value={keyInput} onChange={e => setKeyInput(e.target.value)}
                 placeholder="AIzaSy..." autoComplete="off" maxLength={200} />
             )}</Field>
-            <Field label="Modelo Gemini gratuito">{id => (
+            <Field label="Modelo Gemini de texto gratuito (Lite)">{id => (
               <select id={id} value={selectedModel} onChange={e => setSelectedModel(e.target.value)}>
                 {availableModels.map(m => <option key={m} value={m}>{m}</option>)}
               </select>

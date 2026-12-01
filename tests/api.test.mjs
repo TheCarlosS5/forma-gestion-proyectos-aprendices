@@ -155,11 +155,12 @@ test('API REST funcional, seguridad por roles, aislamiento y PostgreSQL en memor
     const aiStatusInit = await request(baseUrl, '/api/ai/status', { cookie: learnerCookie })
     assert.equal(aiStatusInit.status, 200)
     assert.equal(aiStatusInit.data.provider, 'local')
+    assert.ok(aiStatusInit.data.models.every(m => /lite/i.test(m) && !/veo|imagen|video|audio|tts/i.test(m)))
 
     const learnerConfigDenied = await request(baseUrl, '/api/ai/config', {
       method: 'POST',
       cookie: learnerCookie,
-      json: { apiKey: 'AIzaSyDummyKeyForSecurityTest123456', model: 'gemini-2.5-flash' },
+      json: { apiKey: 'AIzaSyDummyKeyForSecurityTest123456', model: 'gemini-3.5-flash-lite' },
     })
     assert.equal(learnerConfigDenied.status, 403)
 

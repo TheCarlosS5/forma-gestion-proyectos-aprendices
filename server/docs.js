@@ -773,6 +773,14 @@ export const openApiSpec = {
         },
       },
     },
+    '/ai/models': {
+      post: {
+        tags: ['Asistente IA'],
+        summary: 'Listar modelos Gemini gratuitos de texto (Lite) disponibles para la API Key',
+        security: authSecurity,
+        responses: { 200: { description: 'Lista filtrada de modelos de texto gratuitos sin video/imagen/audio' } },
+      },
+    },
     '/ai/test': {
       post: {
         tags: ['Asistente IA'],

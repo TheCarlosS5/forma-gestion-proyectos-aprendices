@@ -4,7 +4,8 @@ import { HttpError, bad, choice, dateField, field, requireInstructor } from './v
 import { requireProject } from './workspace.js'
 
 const validKinds = ['story', 'summary']
-const FREE_GEMINI_MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash']
+const FREE_GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite']
+const excludedModelPattern = /veo|imagen|image|video|tts|audio|live|embedding|aqa|robotics|computer-use|deep-research|pro|\b1\.[05]\b/i
 const dateInBogota = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Bogota' })
 
 function getRange(input) {
@@ -148,6 +149,28 @@ async function resolveGeminiConfig(db, req, bodyModel) {
   return null
 }
 
+async function fetchFreeTextModels(geminiKey) {
+  try {
+    const response = await fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=100', {
+      signal: AbortSignal.timeout(10_000),
+      headers: { 'x-goog-api-key': geminiKey },
+    })
+    if (!response.ok) return FREE_GEMINI_MODELS
+    const payload = await response.json()
+    const raw = Array.isArray(payload.models) ? payload.models : []
+    const textModels = raw
+      .filter(entry => Array.isArray(entry.supportedGenerationMethods) && entry.supportedGenerationMethods.includes('generateContent'))
+      .map(entry => String(entry.name || '').replace(/^models\//, ''))
+      .filter(id => /^gemini-/i.test(id) && !excludedModelPattern.test(id))
+      .sort((a, b) => b.localeCompare(a, undefined, { numeric: true }))
+    const liteModels = textModels.filter(id => /lite/i.test(id))
+    const filtered = liteModels.length ? liteModels : textModels
+    return filtered.length ? [...new Set(filtered)] : FREE_GEMINI_MODELS
+  } catch {
+    return FREE_GEMINI_MODELS
+  }
+}
+
 async function callGemini(systemText, userText, geminiKey, model) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
   const response = await fetch(url, {
@@ -251,6 +274,17 @@ export function registerAiRoutes(api, db) {
     res.json(await getAiStatus(db))
   })
 
+  api.post('/ai/models', async (req, res) => {
+    const input = req.body || {}
+    const directKey = field(input, 'apiKey', 200)
+    const gemini = directKey
+      ? { key: directKey, model: safeModelName(input.model, FREE_GEMINI_MODELS[0]) }
+      : await resolveGeminiConfig(db, req, input.model)
+    if (!gemini) return res.json({ models: FREE_GEMINI_MODELS, source: 'default' })
+    const models = await fetchFreeTextModels(gemini.key)
+    res.json({ models, source: 'google-ai-studio' })
+  })
+
   api.post('/ai/test', async (req, res) => {
     const input = req.body || {}
     const directKey = field(input, 'apiKey', 200)
@@ -260,9 +294,11 @@ export function registerAiRoutes(api, db) {
     if (!gemini) bad('Ingresa o configura primero una API Key gratuita de Google AI Studio.')
 
     const started = Date.now()
+    const models = await fetchFreeTextModels(gemini.key)
+    const targetModel = models.includes(gemini.model) ? gemini.model : (models[0] || gemini.model)
     try {
-      await callGemini('Eres un verificador de conexión.', 'Responde únicamente: OK', gemini.key, gemini.model)
-      res.json({ ok: true, model: gemini.model, latencyMs: Date.now() - started })
+      await callGemini('Eres un verificador de conexión.', 'Responde únicamente: OK', gemini.key, targetModel)
+      res.json({ ok: true, model: targetModel, latencyMs: Date.now() - started, models })
     } catch (error) {
       if (error.httpStatus === 400 || error.httpStatus === 401 || error.httpStatus === 403) {
         throw new HttpError(400, 'Google AI Studio rechazó la clave. Revisa que sea una API Key válida de aistudio.google.com.')
