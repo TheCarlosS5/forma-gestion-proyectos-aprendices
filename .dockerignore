@@ -1,0 +1,9 @@
+node_modules
+.data
+.env
+dist
+test-results
+playwright-report
+docs/SRS_Forma_Proyecto_11.docx
+docs/documentos-aparte
+.git
