@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Moon, RefreshCw, Sun } from 'lucide-react'
+import { Bot, Moon, RefreshCw, RotateCcw, Send, Sparkles, Sun, X } from 'lucide-react'
 import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import '@fontsource-variable/inter'
@@ -423,7 +423,169 @@ function SearchDialog({ data, onSelect, dialogRef }) {
   </dialog>
 }
 
-function TopBar({ current, user, demo, syncing, theme, onToggleTheme, onRefresh, onOpenMenu, onSearch, onLogout, onSwitch }) {
+const INSTRUCTOR_SUGGESTIONS = [
+  '¿Qué evidencias están pendientes por revisar?',
+  '¿Qué tareas están bloqueadas o vencidas?',
+  'Dame el resumen de avance por proyecto y ficha',
+  'Guía rápida para evaluar la rúbrica',
+]
+
+const LEARNER_SUGGESTIONS = [
+  '¿Cuáles son mis tareas pendientes o bloqueadas?',
+  '¿Qué evidencias requieren cambios o vencen pronto?',
+  '¿Cómo redacto mi próxima historia de usuario Scrum?',
+  '¿Qué entregas próximas tengo en mis equipos?',
+]
+
+function welcomeChatMessage(user) {
+  const first = user.name.trim().split(/\s+/)[0]
+  if (user.role === 'instructor') {
+    return {
+      id: 'welcome',
+      role: 'assistant',
+      text: `Hola ${first}. Soy tu Copiloto de Instructor: tengo acceso al estado global de los equipos, evidencias por revisar y bloqueos activos en PostgreSQL. ¿Qué quieres consultar?`,
+      model: 'role-context',
+    }
+  }
+  return {
+    id: 'welcome',
+    role: 'assistant',
+    text: `Hola ${first}. Soy tu Tutor de Aprendiz: te ayudo únicamente con tus proyectos asignados, tareas pendientes, correcciones de evidencias y redacción Scrum. ¿En qué avanzamos?`,
+    model: 'role-context',
+  }
+}
+
+function RoleChatbot({ open, user, projectId, aiStatus, onClose, onOpenSettings }) {
+  const [messages, setMessages] = useState(() => [welcomeChatMessage(user)])
+  const [input, setInput] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const listRef = useRef(null)
+  const inputRef = useRef(null)
+
+  useEffect(() => {
+    setMessages([welcomeChatMessage(user)])
+    setError('')
+  }, [user.id, user.role])
+
+  useEffect(() => {
+    if (open) {
+      inputRef.current?.focus()
+    }
+  }, [open])
+
+  useEffect(() => {
+    if (listRef.current) {
+      listRef.current.scrollTop = listRef.current.scrollHeight
+    }
+  }, [messages, busy])
+
+  const suggestions = user.role === 'instructor' ? INSTRUCTOR_SUGGESTIONS : LEARNER_SUGGESTIONS
+  const browserKey = localStorage.getItem('forma_gemini_key') || ''
+  const browserModel = localStorage.getItem('forma_gemini_model') || ''
+  const engineLabel = browserKey
+    ? `Google AI Studio (${browserModel || 'gemini-3.5-flash-lite'})`
+    : aiStatus?.configured
+      ? `${aiStatus.provider === 'gemini' ? 'Google AI Studio' : 'IA'} (${aiStatus.model})`
+      : 'Asistente local por rol'
+
+  async function sendText(rawText) {
+    const text = rawText.trim()
+    if (!text || busy) return
+    const userMsg = { id: `u-${Date.now()}`, role: 'user', text }
+    const history = messages.filter(m => m.id !== 'welcome').slice(-8).map(m => ({ role: m.role, text: m.text }))
+
+    setMessages(prev => [...prev, userMsg])
+    setInput('')
+    setBusy(true)
+    setError('')
+
+    try {
+      const result = await api('/ai/chat', {
+        method: 'POST',
+        headers: browserKey ? { 'x-gemini-api-key': browserKey } : undefined,
+        body: {
+          message: text,
+          projectId: projectId || undefined,
+          model: browserModel || undefined,
+          history,
+        },
+      })
+      setMessages(prev => [...prev, { id: `a-${Date.now()}`, role: 'assistant', text: result.reply, model: result.model }])
+    } catch (failure) {
+      setError(failure.message || 'No se pudo obtener respuesta del chatbot.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <aside className={`chat-panel ${open ? 'chat-panel--open' : ''}`} aria-label="Chatbot por rol" aria-hidden={!open}>
+      <header className="chat-header">
+        <div className="chat-title-row">
+          <span className="chat-role-icon" data-role={user.role}><Bot size={18} aria-hidden="true" /></span>
+          <div>
+            <h2>{user.role === 'instructor' ? 'Copiloto Instructor' : 'Tutor Aprendiz'}</h2>
+            <small>{user.role === 'instructor' ? 'Vista global de fichas y equipos' : 'Ámbito limitado a tus proyectos'}</small>
+          </div>
+        </div>
+        <div className="chat-header-actions">
+          <button type="button" className="icon-button" title="Reiniciar conversación" aria-label="Reiniciar conversación"
+            onClick={() => { setMessages([welcomeChatMessage(user)]); setError(''); }}>
+            <RotateCcw size={16} aria-hidden="true" />
+          </button>
+          <button type="button" className="icon-button" title="Cerrar chatbot" aria-label="Cerrar chatbot" onClick={onClose}>
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+      </header>
+
+      <div className="chat-engine-bar">
+        <span>{engineLabel}</span>
+        <button type="button" className="chat-config-link" onClick={onOpenSettings}>API Key</button>
+      </div>
+
+      <div className="chat-messages" ref={listRef}>
+        {messages.map(msg => (
+          <div key={msg.id} className={`chat-bubble chat-bubble--${msg.role}`}>
+            <p>{msg.text}</p>
+            {msg.role === 'assistant' && msg.model && msg.model !== 'role-context' && (
+              <small>{msg.model === 'local-assistant' ? 'Respuesta local · PostgreSQL' : msg.model}</small>
+            )}
+          </div>
+        ))}
+        {busy && <div className="chat-bubble chat-bubble--assistant chat-bubble--typing">Consultando contexto del rol…</div>}
+        {error && <p className="app-error chat-error" role="alert">{error}</p>}
+      </div>
+
+      <div className="chat-suggestions" aria-label="Preguntas sugeridas según tu rol">
+        {suggestions.map(item => (
+          <button key={item} type="button" className="chat-chip" disabled={busy} onClick={() => void sendText(item)}>
+            {item}
+          </button>
+        ))}
+      </div>
+
+      <form className="chat-composer" onSubmit={e => { e.preventDefault(); void sendText(input); }}>
+        <input
+          ref={inputRef}
+          type="text"
+          value={input}
+          onChange={e => setInput(e.target.value)}
+          placeholder={user.role === 'instructor' ? 'Pregunta sobre revisiones, bloqueos o equipos…' : 'Pregunta sobre tus tareas, entregas o Scrum…'}
+          aria-label="Mensaje para el chatbot"
+          maxLength={1500}
+          disabled={busy}
+        />
+        <button type="submit" className="btn btn-primary chat-send" disabled={busy || !input.trim()} aria-label="Enviar mensaje">
+          <Send size={16} aria-hidden="true" />
+        </button>
+      </form>
+    </aside>
+  )
+}
+
+function TopBar({ current, user, demo, syncing, theme, chatOpen, onToggleChat, onToggleTheme, onRefresh, onOpenMenu, onSearch, onLogout, onSwitch }) {
   const profile = useRef(null)
   useEffect(() => {
     function closeOnOutside(event) {
@@ -447,6 +609,10 @@ function TopBar({ current, user, demo, syncing, theme, onToggleTheme, onRefresh,
       <span className="breadcrumb-root">Espacio de trabajo</span><Icon className="breadcrumb-chevron" name="chevron_right" /><strong>{current.label}</strong>
     </div>
     <div className="top-actions">
+      <button type="button" className={`chat-trigger ${chatOpen ? 'is-active' : ''}`} aria-expanded={chatOpen} onClick={onToggleChat}>
+        <Sparkles size={15} aria-hidden="true" />
+        <span>{user.role === 'instructor' ? 'Copiloto IA' : 'Tutor IA'}</span>
+      </button>
       <button type="button" className="icon-button" title={theme === 'light' ? 'Cambiar a tema oscuro' : 'Cambiar a tema claro'} aria-label="Cambiar tema visual" onClick={onToggleTheme}>
         {theme === 'light' ? <Moon size={17} aria-hidden="true" /> : <Sun size={17} aria-hidden="true" />}
       </button>
@@ -475,6 +641,7 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [syncing, setSyncing] = useState(false)
+  const [chatOpen, setChatOpen] = useState(false)
   const [theme, setTheme] = useState(() => localStorage.getItem('forma_theme') === 'light' ? 'light' : 'dark')
   const menuButton = useRef(null)
   const searchDialog = useRef(null)
@@ -584,11 +751,12 @@ export default function App() {
   if (!session.user) return <Login demo={session.demo} onLogin={login} />
 
   const Page = current.page
-  return <div className="app-shell">
+  return <div className={`app-shell ${chatOpen ? 'app-shell--chat-open' : ''}`}>
     <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); main.current?.focus() }}>Ir al contenido</a>
     <SideNavigation current={current.id} menuOpen={menuOpen} dbInfo={data.dbInfo} onNavigate={() => setMenuOpen(false)} onClose={() => { setMenuOpen(false); menuButton.current?.focus() }} />
     <div className="app-body">
-      <TopBar current={current} user={session.user} demo={session.demo} syncing={syncing} theme={theme}
+      <TopBar current={current} user={session.user} demo={session.demo} syncing={syncing} theme={theme} chatOpen={chatOpen}
+        onToggleChat={() => setChatOpen(v => !v)}
         onToggleTheme={() => setTheme(t => t === 'light' ? 'dark' : 'light')}
         onRefresh={() => void refresh().then(() => setNotice('Datos actualizados desde PostgreSQL')).catch((f) => setNotice(f.message))}
         onOpenMenu={(event) => { menuButton.current = event.currentTarget; setMenuOpen(!menuOpen) }}
@@ -598,6 +766,8 @@ export default function App() {
         {Page ? <Page key={`${location.route}-${location.projectId ?? ''}`} data={data} user={session.user} {...location} navigate={navigate} refresh={refresh} notify={setNotice} /> : <Dashboard data={data} user={session.user} />}
       </main>
     </div>
+    <RoleChatbot open={chatOpen} user={session.user} projectId={location.projectId} aiStatus={data.aiStatus}
+      onClose={() => setChatOpen(false)} onOpenSettings={() => { setChatOpen(false); navigate('asistente'); }} />
     <CompactNavigation current={current.id} />
     <SearchDialog data={data} onSelect={navigate} dialogRef={searchDialog} />
     {notice && <div className="app-notice" role="status"><span>{notice}</span><button className="icon-button" type="button" aria-label="Cerrar aviso" onClick={() => setNotice('')}><Icon name="close" /></button></div>}

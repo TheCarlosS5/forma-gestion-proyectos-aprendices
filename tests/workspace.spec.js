@@ -56,6 +56,13 @@ test('shows mobile navigation and keeps all screens including Kanban and Evidenc
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(scrollWidth, `Horizontal overflow on ${hash}`).toBeLessThanOrEqual(390);
   }
+
+  await page.getByRole('button', { name: /Copiloto IA|Tutor IA/ }).click();
+  const chatPanel = page.getByRole('complementary', { name: 'Chatbot por rol' });
+  await expect(chatPanel).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await chatPanel.getByRole('button', { name: 'Cerrar chatbot' }).click();
+  await expect(chatPanel).toBeHidden();
 });
 
 test('onboards a learner and preserves the explicit signed-out state', async ({ page }) => {
@@ -146,6 +153,20 @@ test('submits a learner evidence, reviews it, and saves an editable story', asyn
   await taskModal.getByRole('button', { name: 'Enviar' }).click();
   await expect(taskModal.getByText('Primer comentario desde Playwright.')).toBeVisible();
   await taskModal.getByRole('button', { name: 'Cerrar' }).click();
+
+  await page.getByRole('button', { name: 'Copiloto IA' }).click();
+  const chat = page.getByRole('complementary', { name: 'Chatbot por rol' });
+  await expect(chat.getByRole('heading', { name: 'Copiloto Instructor' })).toBeVisible();
+  await chat.getByRole('button', { name: '¿Qué evidencias están pendientes por revisar?' }).click();
+  await expect(chat.getByText('Respuesta local · PostgreSQL')).toBeVisible();
+  await chat.getByRole('button', { name: 'Cerrar chatbot' }).click();
+
+  await page.getByLabel('Cuenta de Valentina Ruiz').click();
+  await page.getByRole('button', { name: 'Entrar como aprendiz' }).click();
+  await page.getByRole('button', { name: 'Tutor IA' }).click();
+  await expect(chat.getByRole('heading', { name: 'Tutor Aprendiz' })).toBeVisible();
+  await chat.getByRole('button', { name: '¿Cuáles son mis tareas pendientes o bloqueadas?' }).click();
+  await expect(chat.getByText('Respuesta local · PostgreSQL')).toBeVisible();
 });
 
 test('records project work, enforces membership, and drafts from project records', async ({ playwright, baseURL }) => {

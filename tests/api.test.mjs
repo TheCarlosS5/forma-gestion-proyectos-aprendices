@@ -182,6 +182,32 @@ test('API REST funcional, seguridad por roles, aislamiento y PostgreSQL en memor
     assert.equal(instConfigCleared.status, 200)
     assert.equal(instConfigCleared.data.provider, 'local')
 
+    const instChat = await request(baseUrl, '/api/ai/chat', {
+      method: 'POST',
+      cookie: instCookie,
+      json: { message: '¿Qué evidencias faltan por revisar?', projectId: project.data.id },
+    })
+    assert.equal(instChat.status, 200)
+    assert.equal(instChat.data.role, 'instructor')
+    assert.equal(instChat.data.model, 'local-assistant')
+    assert.match(instChat.data.reply, /revis|pendiente/i)
+
+    const learnerChat = await request(baseUrl, '/api/ai/chat', {
+      method: 'POST',
+      cookie: learnerCookie,
+      json: { message: '¿Qué tareas tengo pendientes?', projectId: project.data.id },
+    })
+    assert.equal(learnerChat.status, 200)
+    assert.equal(learnerChat.data.role, 'learner')
+    assert.match(learnerChat.data.reply, /tarea|proyecto/i)
+
+    const outsiderChatDenied = await request(baseUrl, '/api/ai/chat', {
+      method: 'POST',
+      cookie: outsiderCookie,
+      json: { message: 'Resumen', projectId: project.data.id },
+    })
+    assert.equal(outsiderChatDenied.status, 404)
+
     const delProject = await request(baseUrl, `/api/projects/${project.data.id}`, { method: 'DELETE', cookie: instCookie })
     assert.equal(delProject.status, 204)
 

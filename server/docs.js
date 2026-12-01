@@ -797,6 +797,35 @@ export const openApiSpec = {
         },
       },
     },
+    '/ai/chat': {
+      post: {
+        tags: ['Asistente IA'],
+        summary: 'Chatbot contextual según el rol (Copiloto de Instructor o Tutor de Aprendiz)',
+        security: authSecurity,
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['message'],
+                properties: {
+                  message: { type: 'string', maxLength: 1500 },
+                  projectId: { type: 'string' },
+                  model: { type: 'string' },
+                  history: { type: 'array', items: { type: 'object', properties: { role: { type: 'string' }, text: { type: 'string' } } } },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          200: { description: 'Respuesta contextual del rol y modelo usado' },
+          400: errorRef('Mensaje inválido'),
+          404: errorRef('Proyecto no accesible para el usuario'),
+        },
+      },
+    },
     '/ai': {
       post: {
         tags: ['Asistente IA'],
