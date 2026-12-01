@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { databaseInfo, first, publicRow, rows } from './db.js'
 import { publicUserFields } from './auth.js'
+import { getAiStatus } from './ai.js'
 import { HttpError } from './validation.js'
 
 const accessibleTeams = `($2::boolean OR EXISTS (
@@ -58,14 +59,16 @@ export async function workspace(db, user) {
   const [
     [projects, teams, members, users, tasks, taskComments, deliverables, evidences, activity, aiDrafts, evidenceReviews],
     dbInfo,
+    aiStatus,
   ] = await Promise.all([
     Promise.all(queries.map(async sql => (await rows(db, sql, params)).map(publicRow))),
     databaseInfo(db),
+    getAiStatus(db),
   ])
   for (const team of teams) {
     team.members = members.filter(member => member.teamId === team.id).map(({ userId, responsibility }) => ({ userId, responsibility }))
   }
-  return { projects, teams, users, tasks, taskComments, deliverables, evidences, activity, aiDrafts, evidenceReviews, dbInfo }
+  return { projects, teams, users, tasks, taskComments, deliverables, evidences, activity, aiDrafts, evidenceReviews, dbInfo, aiStatus }
 }
 
 export async function logActivity(db, user, projectId, kind, message, taskId = null, nextStatus = null) {

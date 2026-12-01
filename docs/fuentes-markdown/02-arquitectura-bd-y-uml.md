@@ -29,7 +29,7 @@ flowchart LR
 
 ---
 
-## 2. Modelo Entidad-Relación (PostgreSQL · 13 tablas)
+## 2. Modelo Entidad-Relación (PostgreSQL · 14 tablas)
 
 ![Modelo Entidad-Relación de Forma](../diagramas/02-modelo-er.png)
 
@@ -148,6 +148,7 @@ erDiagram
 8. **`activity`**: Bitácora cronológica de eventos por proyecto.
 9. **`ai_drafts`**: Borradores generados o editados en el Asistente IA junto con el `prompt` y `model` utilizados.
 10. **`app_metadata`**: Control idempotente de inicialización de semillas (`demo-v1`, `adso-v2`).
+11. **`app_settings`**: Configuración persistente del espacio (clave y modelo de Google AI Studio cuando los configura el instructor).
 
 ---
 

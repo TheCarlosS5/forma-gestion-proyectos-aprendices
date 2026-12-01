@@ -52,11 +52,11 @@ Abre [Forma](http://127.0.0.1:5173). La base de datos se inicializa con proyecto
   npm.cmd run db:reset
   ```
 
-## Asistente de IA
+## Asistente de IA (Google AI Studio gratis o plantilla local)
 
 El asistente genera historias de usuario y resúmenes de avance utilizando los registros reales de PostgreSQL (tareas completadas, bloqueos activos, entregables y equipo).
-- Sin clave externa funciona con plantilla contextual local.
-- Para conectar un modelo externo en `.env`, define `AI_API_KEY` (OpenAI compatible) o `GEMINI_API_KEY` (Google Gemini).
+- **Sin costo ni clave externa:** Funciona de inmediato con plantilla contextual local.
+- **Con API Key gratuita de Google AI Studio:** Obtén una clave gratis en [Google AI Studio](https://aistudio.google.com/apikey), abre **Asistente IA -> Configurar Google AI Studio**, pégala y haz clic en **Probar conexión** (puede guardarse en el navegador o, si eres instructor, para todo el espacio en PostgreSQL). También soporta `GEMINI_API_KEY` o `AI_API_KEY` en `.env`.
 
 ## Compilación y despliegue en servidor
 

@@ -2,8 +2,8 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDownToLine, ArrowLeft, ArrowRight, ArrowUpRight, Bookmark, CalendarDays,
   Check, CircleAlert, ClipboardList, Code2, Copy, Eye, FileText, FolderKanban,
-  FolderOpen, Globe, GraduationCap, Image, LayoutGrid, Leaf, Link2, ListTodo, MessageSquare,
-  MoreHorizontal, Pencil, Plus, Search, Send, Sparkles, Store, Trash2, UploadCloud,
+  FolderOpen, Globe, GraduationCap, Image, KeyRound, LayoutGrid, Leaf, Link2, ListTodo, MessageSquare,
+  MoreHorizontal, Pencil, Plus, Search, Send, Settings2, Sparkles, Store, Trash2, UploadCloud,
   UserCog, UserRoundPlus, UsersRound, X,
 } from 'lucide-react';
 import { api } from './api.js';
@@ -1161,7 +1161,7 @@ function AssistantTaskForm({ draft, projectId, close, onSubmit }) {
 
 export function Assistant(props) {
   const { data, user, projectId, navigate, notify } = props;
-  const { projects = EMPTY_ITEMS, aiDrafts = EMPTY_ITEMS, tasks = EMPTY_ITEMS, deliverables = EMPTY_ITEMS } = data;
+  const { projects = EMPTY_ITEMS, aiDrafts = EMPTY_ITEMS, tasks = EMPTY_ITEMS, deliverables = EMPTY_ITEMS, aiStatus } = data;
   const [activeProject, setActiveProject] = useState(projectId || projects[0]?.id || '');
   const [kind, setKind] = useState('story');
   const [prompt, setPrompt] = useState('');
@@ -1176,8 +1176,22 @@ export function Assistant(props) {
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
   const [showTaskForm, setShowTaskForm] = useState(false);
+
+  // Google AI Studio free API key state (browser or workspace-wide)
+  const [showAiConfig, setShowAiConfig] = useState(false);
+  const [browserKey, setBrowserKey] = useState(() => localStorage.getItem('forma_gemini_key') || '');
+  const [keyInput, setKeyInput] = useState(() => localStorage.getItem('forma_gemini_key') || '');
+  const [selectedModel, setSelectedModel] = useState(() => localStorage.getItem('forma_gemini_model') || aiStatus?.model || 'gemini-2.5-flash');
+  const [configFeedback, setConfigFeedback] = useState('');
+
   const source = projectId || activeProject || projects[0]?.id || '';
   const saved = aiDrafts.filter(item => item.projectId === source && item.kind === kind);
+  const availableModels = aiStatus?.models?.length ? aiStatus.models : ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
+  const activeEngineLabel = browserKey
+    ? `Google AI Studio (este navegador) · ${selectedModel}`
+    : aiStatus?.configured
+      ? `${aiStatus.provider === 'gemini' ? 'Google AI Studio' : 'Proveedor IA'} (${aiStatus.source === 'workspace' ? 'espacio' : 'entorno'}) · ${aiStatus.model}`
+      : 'Plantilla contextual local (sin clave externa)';
 
   const projectTasks = tasks.filter(t => t.projectId === source);
   const projectBlockers = projectTasks.filter(t => t.blockedReason && t.status !== 'completed');
@@ -1189,12 +1203,94 @@ export function Assistant(props) {
     setError('');
   }
 
+  function aiHeaders() {
+    return browserKey ? { 'x-gemini-api-key': browserKey } : undefined;
+  }
+
+  function saveBrowserKey() {
+    const trimmed = keyInput.trim();
+    if (!trimmed) {
+      setError('Ingresa una API Key de Google AI Studio (aistudio.google.com).');
+      return;
+    }
+    localStorage.setItem('forma_gemini_key', trimmed);
+    localStorage.setItem('forma_gemini_model', selectedModel);
+    setBrowserKey(trimmed);
+    setError('');
+    setConfigFeedback(`Clave guardada en este navegador (${selectedModel}).`);
+    notify?.('Google AI Studio activado en este navegador');
+  }
+
+  function clearBrowserKey() {
+    localStorage.removeItem('forma_gemini_key');
+    localStorage.removeItem('forma_gemini_model');
+    setBrowserKey('');
+    setKeyInput('');
+    setConfigFeedback('Se quitó la clave del navegador.');
+    notify?.('Clave del navegador eliminada');
+  }
+
+  async function saveWorkspaceKey() {
+    setBusy('config');
+    setError('');
+    setConfigFeedback('');
+    try {
+      await commit(props, '/ai/config', {
+        method: 'POST',
+        body: { apiKey: keyInput.trim(), model: selectedModel },
+      }, 'Google AI Studio guardado en PostgreSQL para el espacio');
+      setConfigFeedback(`Configuración guardada en el espacio (${selectedModel}).`);
+    } catch (failure) {
+      setError(failure.message || 'No se pudo guardar la configuración.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function clearWorkspaceKey() {
+    setBusy('config');
+    setError('');
+    setConfigFeedback('');
+    try {
+      await commit(props, '/ai/config', { method: 'POST', body: { clear: true } }, 'Se restauró el modo de plantilla local');
+      clearBrowserKey();
+      setConfigFeedback('Espacio restaurado a plantilla local.');
+    } catch (failure) {
+      setError(failure.message || 'No se pudo limpiar la configuración.');
+    } finally {
+      setBusy('');
+    }
+  }
+
+  async function testConnection() {
+    setBusy('test');
+    setError('');
+    setConfigFeedback('');
+    try {
+      const result = await api('/ai/test', {
+        method: 'POST',
+        headers: keyInput.trim() ? undefined : aiHeaders(),
+        body: { apiKey: keyInput.trim(), model: selectedModel },
+      });
+      setConfigFeedback(`Conexión exitosa con ${result.model} (${result.latencyMs} ms).`);
+      notify?.('Conexión verificada con Google AI Studio');
+    } catch (failure) {
+      setError(failure.message || 'No se pudo conectar con Google AI Studio.');
+    } finally {
+      setBusy('');
+    }
+  }
+
   async function generate(event) {
     event.preventDefault();
     setBusy('generate');
     setError('');
     try {
-      const result = await api('/ai', { method: 'POST', body: { projectId: source, kind, prompt, from, to } });
+      const result = await api('/ai', {
+        method: 'POST',
+        headers: aiHeaders(),
+        body: { projectId: source, kind, prompt, from, to, model: (browserKey || aiStatus?.provider === 'gemini') ? selectedModel : undefined },
+      });
       setDraft(result.text);
       setModel(result.model || '');
       notify?.('Borrador generado');
@@ -1244,6 +1340,57 @@ export function Assistant(props) {
     </Heading>
     {!projects.length ? <Empty icon={Sparkles} title="Elige un proyecto para empezar" description="El asistente utiliza el objetivo y la actividad de cada proyecto."
       action={<Button onClick={() => navigate('proyectos')}>Ver proyectos</Button>} /> : <>
+      <section className="mod-card mod-ai-banner" aria-label="Motor de inteligencia artificial">
+        <div className="mod-ai-status">
+          <IconTile icon={KeyRound} tone={(browserKey || aiStatus?.configured) ? 'green' : 'purple'} />
+          <div>
+            <strong>Motor activo: {activeEngineLabel}</strong>
+            <span>Conecta una API Key gratuita de Google AI Studio o trabaja sin costo con la plantilla local.</span>
+          </div>
+        </div>
+        <Button icon={Settings2} variant={showAiConfig ? 'filled' : 'outline'} onClick={() => setShowAiConfig(v => !v)}>
+          {showAiConfig ? 'Ocultar configuración' : 'Configurar Google AI Studio'}
+        </Button>
+      </section>
+
+      {showAiConfig && (
+        <section className="mod-card mod-ai-config" aria-label="Configuración de Google AI Studio">
+          <div className="mod-ai-steps">
+            <span>1. Obtén tu clave gratuita en <a href="https://aistudio.google.com/apikey" target="_blank" rel="noreferrer">Google AI Studio <ArrowUpRight size={14} /></a></span>
+            <span>2. Pega la clave (AIza…) y elige un modelo gratuito</span>
+            <span>3. Prueba la conexión antes de guardar</span>
+          </div>
+          <div className="mod-field-row">
+            <Field label="API Key de Google AI Studio (gratuita)">{id => (
+              <input id={id} type="password" value={keyInput} onChange={e => setKeyInput(e.target.value)}
+                placeholder="AIzaSy..." autoComplete="off" maxLength={200} />
+            )}</Field>
+            <Field label="Modelo Gemini gratuito">{id => (
+              <select id={id} value={selectedModel} onChange={e => setSelectedModel(e.target.value)}>
+                {availableModels.map(m => <option key={m} value={m}>{m}</option>)}
+              </select>
+            )}</Field>
+          </div>
+          {configFeedback && <span className="mod-success-pill"><Check size={15} />{configFeedback}</span>}
+          <div className="mod-ai-config-actions">
+            <Button icon={Sparkles} onClick={testConnection} disabled={Boolean(busy)}>
+              {busy === 'test' ? 'Probando…' : 'Probar conexión'}
+            </Button>
+            <Button variant="filled" onClick={saveBrowserKey} disabled={Boolean(busy)}>Usar en este navegador</Button>
+            {user?.role === 'instructor' && (
+              <Button onClick={saveWorkspaceKey} disabled={Boolean(busy) || (!keyInput.trim() && !aiStatus?.configured)}>
+                {busy === 'config' ? 'Guardando…' : 'Guardar para todo el espacio'}
+              </Button>
+            )}
+            {(browserKey || (user?.role === 'instructor' && aiStatus?.source === 'workspace')) && (
+              <Button variant="text" onClick={() => user?.role === 'instructor' && aiStatus?.source === 'workspace' ? clearWorkspaceKey() : clearBrowserKey()} disabled={Boolean(busy)}>
+                Usar plantilla local
+              </Button>
+            )}
+          </div>
+        </section>
+      )}
+
       <div className="mod-assistant">
         <form className="mod-card mod-assistant-form" onSubmit={generate}>
           <div className="mod-card-title"><IconTile icon={Sparkles} /><div><h2>Generar borrador</h2><p>Configura qué quieres redactar.</p></div></div>

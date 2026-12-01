@@ -152,6 +152,35 @@ test('API REST funcional, seguridad por roles, aislamiento y PostgreSQL en memor
     assert.equal(story.status, 200)
     assert.match(story.data.text, /Criterios de aceptación/)
 
+    const aiStatusInit = await request(baseUrl, '/api/ai/status', { cookie: learnerCookie })
+    assert.equal(aiStatusInit.status, 200)
+    assert.equal(aiStatusInit.data.provider, 'local')
+
+    const learnerConfigDenied = await request(baseUrl, '/api/ai/config', {
+      method: 'POST',
+      cookie: learnerCookie,
+      json: { apiKey: 'AIzaSyDummyKeyForSecurityTest123456', model: 'gemini-2.5-flash' },
+    })
+    assert.equal(learnerConfigDenied.status, 403)
+
+    const instConfigSaved = await request(baseUrl, '/api/ai/config', {
+      method: 'POST',
+      cookie: instCookie,
+      json: { apiKey: 'AIzaSyDummyKeyForSecurityTest123456', model: 'gemini-2.5-flash-lite' },
+    })
+    assert.equal(instConfigSaved.status, 200)
+    assert.equal(instConfigSaved.data.provider, 'gemini')
+    assert.equal(instConfigSaved.data.model, 'gemini-2.5-flash-lite')
+    assert.equal(JSON.stringify(instConfigSaved.data).includes('AIzaSyDummyKey'), false)
+
+    const instConfigCleared = await request(baseUrl, '/api/ai/config', {
+      method: 'POST',
+      cookie: instCookie,
+      json: { clear: true },
+    })
+    assert.equal(instConfigCleared.status, 200)
+    assert.equal(instConfigCleared.data.provider, 'local')
+
     const delProject = await request(baseUrl, `/api/projects/${project.data.id}`, { method: 'DELETE', cookie: instCookie })
     assert.equal(delProject.status, 204)
 

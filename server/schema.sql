@@ -69,6 +69,9 @@ CREATE TABLE IF NOT EXISTS ai_drafts (
 ALTER TABLE ai_drafts ADD COLUMN IF NOT EXISTS prompt text NOT NULL DEFAULT '';
 ALTER TABLE ai_drafts ADD COLUMN IF NOT EXISTS model text NOT NULL DEFAULT 'local-template';
 CREATE TABLE IF NOT EXISTS app_metadata (key text PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS app_settings (
+  key text PRIMARY KEY, value text NOT NULL, updated_at timestamptz NOT NULL DEFAULT now()
+);
 CREATE INDEX IF NOT EXISTS tasks_project_idx ON tasks (project_id);
 CREATE INDEX IF NOT EXISTS task_comments_task_idx ON task_comments (task_id, created_at ASC);
 CREATE INDEX IF NOT EXISTS projects_team_idx ON projects (team_id);

@@ -744,6 +744,51 @@ export const openApiSpec = {
         },
       },
     },
+    '/ai/status': {
+      get: {
+        tags: ['Asistente IA'],
+        summary: 'Consultar motor IA activo (Google AI Studio, OpenAI o plantilla local)',
+        security: authSecurity,
+        responses: {
+          200: {
+            description: 'Estado sin exponer claves secretas',
+            content: { 'application/json': { schema: { type: 'object', properties: { provider: { type: 'string' }, configured: { type: 'boolean' }, source: { type: 'string' }, model: { type: 'string' }, models: { type: 'array', items: { type: 'string' } } } } } },
+          },
+        },
+      },
+    },
+    '/ai/config': {
+      post: {
+        tags: ['Asistente IA'],
+        summary: 'Guardar o limpiar API Key gratuita de Google AI Studio en el espacio (Instructor)',
+        security: authSecurity,
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object', properties: { apiKey: { type: 'string' }, model: { type: 'string' }, clear: { type: 'boolean' } } } } },
+        },
+        responses: {
+          200: { description: 'Configuración actualizada sin exponer la clave' },
+          400: errorRef('API Key o modelo inválido'),
+          403: errorRef('Requiere rol instructor'),
+        },
+      },
+    },
+    '/ai/test': {
+      post: {
+        tags: ['Asistente IA'],
+        summary: 'Probar conexión con Google AI Studio usando clave del navegador, espacio o .env',
+        security: authSecurity,
+        requestBody: {
+          required: false,
+          content: { 'application/json': { schema: { type: 'object', properties: { apiKey: { type: 'string' }, model: { type: 'string' } } } } },
+        },
+        responses: {
+          200: { description: 'Conexión exitosa con latencia en ms' },
+          400: errorRef('API Key ausente o rechazada por Google AI Studio'),
+          429: errorRef('Límite gratuito temporal alcanzado'),
+        },
+      },
+    },
     '/ai': {
       post: {
         tags: ['Asistente IA'],

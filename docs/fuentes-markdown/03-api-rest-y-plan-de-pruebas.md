@@ -50,11 +50,14 @@ Todas las rutas se sirven bajo el prefijo `/api`, verifican cabecera `Origin` en
 | `PATCH` | `/api/evidences/:id/review` | Instructor | `{ status: 'approved' \| 'changes_requested', reviewNote }` (nota obligatoria al pedir cambios). | `200 Evidence` / `403` |
 | `DELETE` | `/api/evidences/:id` | Autor (no aprobada) / Instructor | Elimina evidencia y registra en `activity`. | `204` / `403` |
 
-### 1.5 Asistente IA
+### 1.5 Asistente IA (Google AI Studio / OpenAI / Plantilla local)
 
 | Método | Ruta | Acceso | Cuerpo / Parámetros | Respuesta |
 |---|---|---|---|---|
-| `POST` | `/api/ai` | Miembro / Instructor | `{ projectId, kind: 'story' \| 'summary', prompt?, from?, to? }` | `200 { text, model }` |
+| `GET` | `/api/ai/status` | Autenticado | Consulta proveedor, origen y modelos Gemini gratuitos sin exponer claves. | `200 AiStatus` |
+| `POST` | `/api/ai/config` | Instructor | `{ apiKey?, model?, clear? }` — Guarda o limpia clave en `app_settings`. | `200 AiStatus` / `403` |
+| `POST` | `/api/ai/test` | Autenticado | `{ apiKey?, model? }` — Verifica conexión y latencia contra Google AI Studio. | `200 { ok, model, latencyMs }` |
+| `POST` | `/api/ai` | Miembro / Instructor | `{ projectId, kind: 'story' \| 'summary', prompt?, from?, to?, model? }` (soporta `x-gemini-api-key`). | `200 { text, model }` |
 | `POST` | `/api/ai/drafts` | Miembro / Instructor | `{ projectId, kind, text, prompt?, model? }` | `201 Draft` |
 | `DELETE` | `/api/ai/drafts/:id` | Autor / Instructor | Elimina un borrador guardado. | `204` / `403` |
 
@@ -102,7 +105,7 @@ npm.cmd test
 ```
 
 ### Validación con Postman y OpenAPI
-- Especificación OpenAPI `3.0.3` completa (`25` rutas / `29` operaciones, esquema de seguridad `cookieAuth`, cuerpos de petición y esquemas de respuesta) en [openapi.json](../api/openapi.json), `/api/openapi.json` y `/api/docs`.
+- Especificación OpenAPI `3.0.3` completa (`28` rutas / `32` operaciones, esquema de seguridad `cookieAuth`, cuerpos de petición y esquemas de respuesta) en [openapi.json](../api/openapi.json), `/api/openapi.json` y `/api/docs`.
 - Colección secuencial importable en [Forma_API.postman_collection.json](../api/Forma_API.postman_collection.json) organizada en 6 carpetas con encadenamiento automático de IDs (`pm.collectionVariables`), limpieza de registros y cierre de sesión (`POST /api/logout`) al final.
 
 ### Alcance de integraciones externas

@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { RefreshCw } from 'lucide-react'
+import { Moon, RefreshCw, Sun } from 'lucide-react'
+import gsap from 'gsap'
+import { useGSAP } from '@gsap/react'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/manrope'
 import { api } from './api.js'
 import { Projects, Teams, Tasks, Evidence, Assistant } from './modules.jsx'
 import './app.css'
+
+gsap.registerPlugin(useGSAP)
 
 const routes = [
   { id: 'inicio', label: 'Inicio', icon: 'space_dashboard' },
@@ -105,7 +109,7 @@ function Metrics({ projects, tasks, nextDeliveries }) {
   ]
 
   return <section className="metric-grid" aria-label="Indicadores del espacio de trabajo">
-    {metrics.map((metric) => <a className="metric-card" href={routeHref(metric.route)} key={metric.label}>
+    {metrics.map((metric) => <a className="metric-card gsap-card" href={routeHref(metric.route)} key={metric.label}>
       <div className="metric-top"><span className={`feature-icon tone-${metric.tone}`}><Icon name={metric.icon} /></span><Icon name="north_east" className="metric-arrow" /></div>
       <span className="metric-label">{metric.label}</span>
       <div className="metric-bottom"><strong>{metric.value}</strong><span>{metric.note}</span></div>
@@ -119,7 +123,7 @@ function TaskStatusChart({ tasks, evidences }) {
     { key: 'completed', label: 'Completado', color: 'var(--green)', count: tasks.filter((t) => t.status === 'completed').length },
     { key: 'review', label: 'En revisión', color: 'var(--orange)', count: tasks.filter((t) => t.status === 'review').length },
     { key: 'in_progress', label: 'En proceso', color: 'var(--accent)', count: tasks.filter((t) => t.status === 'in_progress').length },
-    { key: 'pending', label: 'Pendiente', color: '#6b6080', count: tasks.filter((t) => t.status === 'pending').length },
+    { key: 'pending', label: 'Pendiente', color: 'var(--md-sys-color-outline)', count: tasks.filter((t) => t.status === 'pending').length },
   ]
   const radius = 42
   const circumference = 2 * Math.PI * radius
@@ -127,7 +131,7 @@ function TaskStatusChart({ tasks, evidences }) {
   const completionPct = total ? Math.round((segments[0].count / total) * 100) : 0
   const approvedEvidences = evidences.filter((e) => e.status === 'approved').length
 
-  return <section className="overview-panel chart-panel" aria-labelledby="chart-title">
+  return <section className="overview-panel chart-panel gsap-panel" aria-labelledby="chart-title">
     <div className="overview-head">
       <div><h2 id="chart-title">Distribución de tareas</h2><p>Estado en tiempo real desde PostgreSQL</p></div>
       <SectionLink route="tareas">Abrir Kanban</SectionLink>
@@ -135,7 +139,7 @@ function TaskStatusChart({ tasks, evidences }) {
     <div className="chart-body">
       <div className="donut-wrap">
         <svg viewBox="0 0 110 110" className="donut-svg" role="img" aria-label={`Progreso general: ${completionPct}% completado`}>
-          <circle cx="55" cy="55" r={radius} fill="none" stroke="#2c243a" strokeWidth="12" />
+          <circle cx="55" cy="55" r={radius} fill="none" stroke="var(--md-sys-color-surface-container-highest)" strokeWidth="12" />
           {total > 0 && segments.map((seg) => {
             if (!seg.count) return null
             const dash = (seg.count / total) * circumference
@@ -174,7 +178,7 @@ function ProjectOverview({ projects, teams }) {
     .sort((a, b) => Number(b.status === 'active') - Number(a.status === 'active'))
     .slice(0, 5)
 
-  return <section className="overview-panel" aria-labelledby="overview-title">
+  return <section className="overview-panel gsap-panel" aria-labelledby="overview-title">
     <div className="overview-head">
       <div><h2 id="overview-title">Avance de proyectos</h2><p>Progreso de las tareas por proyecto</p></div>
       <SectionLink route="proyectos">Ver todos</SectionLink>
@@ -200,7 +204,7 @@ function ProjectOverview({ projects, teams }) {
 }
 
 function DeliveryOverview({ deliveries, projectMap }) {
-  return <section className="overview-panel" aria-labelledby="deliveries-title">
+  return <section className="overview-panel gsap-panel" aria-labelledby="deliveries-title">
     <div className="overview-head">
       <div><h2 id="deliveries-title">Próximas entregas</h2><p>Ordenadas por fecha límite</p></div>
       <SectionLink route="evidencias">Ver todas</SectionLink>
@@ -227,7 +231,7 @@ function ActivityOverview({ activity, projects, users }) {
     return [...base].sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
   }, [activity, kindFilter])
 
-  return <section className="overview-panel activity-panel" aria-labelledby="activity-title">
+  return <section className="overview-panel activity-panel gsap-panel" aria-labelledby="activity-title">
     <div className="overview-head">
       <div><h2 id="activity-title">Actividad reciente</h2><p>Actualizaciones registradas en la base de datos</p></div>
       <div className="activity-controls">
@@ -251,6 +255,30 @@ function ActivityOverview({ activity, projects, users }) {
 
 function Dashboard({ data, user }) {
   const [teamFilter, setTeamFilter] = useState('')
+  const dashRef = useRef(null)
+
+  useGSAP(() => {
+    const mm = gsap.matchMedia()
+    mm.add('(prefers-reduced-motion: no-preference)', () => {
+      gsap.from('.gsap-card', {
+        y: 10,
+        opacity: 0,
+        duration: 0.24,
+        stagger: 0.04,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+      })
+      gsap.from('.gsap-panel', {
+        y: 12,
+        opacity: 0,
+        duration: 0.28,
+        stagger: 0.05,
+        ease: 'power3.out',
+        clearProps: 'transform,opacity',
+      })
+    })
+  }, { scope: dashRef })
+
   const visibleProjects = useMemo(() => (
     teamFilter ? data.projects.filter((project) => project.teamId === teamFilter) : data.projects
   ), [data.projects, teamFilter])
@@ -266,17 +294,18 @@ function Dashboard({ data, user }) {
     .sort((a, b) => String(a.dueDate).localeCompare(b.dueDate))
   const firstName = user.name.trim().split(/\s+/)[0]
 
-  return <div className="dashboard">
+  return <div className="dashboard" ref={dashRef}>
     <section className="welcome-banner" aria-labelledby="dashboard-title">
       <div className="welcome-art" aria-hidden="true" />
       <div className="welcome-content">
         <p className="welcome-date"><Icon name="calendar_today" />{dateLong.format(new Date())}</p>
         <h1 id="dashboard-title">Hola, {firstName}.</h1>
-        <p className="welcome-copy">Consulta el avance de tus proyectos, revisa las tareas y prepárate para las próximas entregas.</p>
+        <p className="welcome-copy">Consulta el avance de tus proyectos formativos, gestiona el tablero Kanban y genera borradores asistidos con Google AI Studio.</p>
         <div className="welcome-actions">
           {user.role === 'instructor'
             ? <a className="btn btn-primary hero-button" href={routeHref('proyectos', null, 'nuevo')}><Icon name="add" /> Nuevo proyecto</a>
             : <a className="btn btn-primary hero-button" href={routeHref('proyectos')}>Ver proyectos <Icon name="arrow_forward" /></a>}
+          <a className="btn btn-tonal hero-button" href={routeHref('asistente')}><Icon name="auto_awesome" /> Asistente IA</a>
           {data.teams.length > 1 && (
             <select className="dashboard-team-filter" aria-label="Filtrar tablero por equipo" value={teamFilter} onChange={(e) => setTeamFilter(e.target.value)}>
               <option value="">Todos los equipos ({data.teams.length})</option>
@@ -315,9 +344,9 @@ function Login({ demo, onLogin }) {
 
   return <div className="session-screen">
     <main className="login-card">
-      <div className="brand"><Logo /><span>Forma</span></div>
+      <div className="brand"><Logo /><span>Forma<small>Seguimiento ADSO</small></span></div>
       <h1>Iniciar sesión</h1>
-      <p>Accede a tus proyectos formativos.</p>
+      <p>Accede a tus proyectos formativos, tablero Kanban y evidencias.</p>
       <form className="login-form" onSubmit={(event) => {
         event.preventDefault()
         const form = new FormData(event.currentTarget)
@@ -349,7 +378,7 @@ function SideNavigation({ current, menuOpen, dbInfo, onNavigate, onClose }) {
         </nav>
       </div>
       <div className="navigation-group navigation-assistant">
-        <nav><a className="nav-link" href={routeHref('asistente')} aria-current={current === 'asistente' ? 'page' : undefined} onClick={onNavigate}><Icon name="auto_awesome" /><span>Asistente IA</span></a></nav>
+        <nav><a className="nav-link" href={routeHref('asistente')} aria-current={current === 'asistente' ? 'page' : undefined} onClick={onNavigate}><Icon name="auto_awesome" filled={current === 'asistente'} /><span>Asistente IA</span></a></nav>
       </div>
       <div className="side-footer" title={dbInfo ? `${dbInfo.engine} · BD: ${dbInfo.database} · v${dbInfo.version}` : 'Base de datos PostgreSQL'}>
         <span className="db-dot" aria-hidden="true" />
@@ -394,7 +423,7 @@ function SearchDialog({ data, onSelect, dialogRef }) {
   </dialog>
 }
 
-function TopBar({ current, user, demo, syncing, onRefresh, onOpenMenu, onSearch, onLogout, onSwitch }) {
+function TopBar({ current, user, demo, syncing, theme, onToggleTheme, onRefresh, onOpenMenu, onSearch, onLogout, onSwitch }) {
   const profile = useRef(null)
   useEffect(() => {
     function closeOnOutside(event) {
@@ -418,8 +447,11 @@ function TopBar({ current, user, demo, syncing, onRefresh, onOpenMenu, onSearch,
       <span className="breadcrumb-root">Espacio de trabajo</span><Icon className="breadcrumb-chevron" name="chevron_right" /><strong>{current.label}</strong>
     </div>
     <div className="top-actions">
+      <button type="button" className="icon-button" title={theme === 'light' ? 'Cambiar a tema oscuro' : 'Cambiar a tema claro'} aria-label="Cambiar tema visual" onClick={onToggleTheme}>
+        {theme === 'light' ? <Moon size={17} aria-hidden="true" /> : <Sun size={17} aria-hidden="true" />}
+      </button>
       <button type="button" className={`icon-button ${syncing ? 'is-syncing' : ''}`} title="Sincronizar con PostgreSQL" aria-label="Sincronizar datos" onClick={onRefresh} disabled={syncing}>
-        <RefreshCw size={18} aria-hidden="true" />
+        <RefreshCw size={17} aria-hidden="true" />
       </button>
       <button type="button" className="search-trigger" onClick={onSearch} aria-label="Buscar en el espacio">
         <Icon name="search" /><span>Buscar</span><kbd>Ctrl K</kbd>
@@ -443,9 +475,15 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [syncing, setSyncing] = useState(false)
+  const [theme, setTheme] = useState(() => localStorage.getItem('forma_theme') === 'light' ? 'light' : 'dark')
   const menuButton = useRef(null)
   const searchDialog = useRef(null)
   const main = useRef(null)
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme
+    localStorage.setItem('forma_theme', theme)
+  }, [theme])
 
   const navigate = useCallback((route, projectId, intent) => {
     window.location.hash = routeHref(route, projectId, intent)
@@ -550,7 +588,12 @@ export default function App() {
     <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); main.current?.focus() }}>Ir al contenido</a>
     <SideNavigation current={current.id} menuOpen={menuOpen} dbInfo={data.dbInfo} onNavigate={() => setMenuOpen(false)} onClose={() => { setMenuOpen(false); menuButton.current?.focus() }} />
     <div className="app-body">
-      <TopBar current={current} user={session.user} demo={session.demo} syncing={syncing} onRefresh={() => void refresh().then(() => setNotice('Datos actualizados desde PostgreSQL')).catch((f) => setNotice(f.message))} onOpenMenu={(event) => { menuButton.current = event.currentTarget; setMenuOpen(!menuOpen) }} onSearch={() => searchDialog.current.showModal()} onLogout={logout} onSwitch={(role) => { void login(demoEmail(role), demoPassword).catch((failure) => setNotice(failure.message)) }} />
+      <TopBar current={current} user={session.user} demo={session.demo} syncing={syncing} theme={theme}
+        onToggleTheme={() => setTheme(t => t === 'light' ? 'dark' : 'light')}
+        onRefresh={() => void refresh().then(() => setNotice('Datos actualizados desde PostgreSQL')).catch((f) => setNotice(f.message))}
+        onOpenMenu={(event) => { menuButton.current = event.currentTarget; setMenuOpen(!menuOpen) }}
+        onSearch={() => searchDialog.current.showModal()} onLogout={logout}
+        onSwitch={(role) => { void login(demoEmail(role), demoPassword).catch((failure) => setNotice(failure.message)) }} />
       <main className="app-main" id="main-content" tabIndex={-1} ref={main}>
         {Page ? <Page key={`${location.route}-${location.projectId ?? ''}`} data={data} user={session.user} {...location} navigate={navigate} refresh={refresh} notify={setNotice} /> : <Dashboard data={data} user={session.user} />}
       </main>

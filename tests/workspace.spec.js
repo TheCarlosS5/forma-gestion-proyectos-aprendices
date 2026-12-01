@@ -121,6 +121,10 @@ test('submits a learner evidence, reviews it, and saves an editable story', asyn
   await expect(evidence.getByText('Cumple con lo solicitado.', { exact: false })).toBeVisible();
 
   await page.goto('/#/asistente/project-plantas');
+  await expect(page.getByText('Motor activo: Plantilla contextual local')).toBeVisible();
+  await page.getByRole('button', { name: 'Configurar Google AI Studio' }).click();
+  await expect(page.getByLabel('API Key de Google AI Studio (gratuita)')).toBeVisible();
+  await page.getByRole('button', { name: 'Ocultar configuración' }).click();
   await page.getByLabel('Contexto adicional (opcional)').fill('Consultar las evidencias del proyecto');
   await page.getByRole('button', { name: 'Generar borrador' }).click();
   const draft = page.getByLabel('Contenido del borrador');
