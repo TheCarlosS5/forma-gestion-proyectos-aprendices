@@ -89,6 +89,13 @@ Copy-Item .env.production.example .env
 docker compose up -d --build
 ```
 
+### Despliegue gratuito en Render ($0 · Blueprint 1-clic)
+El repositorio incluye [`render.yaml`](render.yaml) configurado en **Plan Free ($0/mes)** con servicio web Docker + PostgreSQL gratuito:
+1. Abre el enlace directo de Blueprint: [Desplegar Forma en Render](https://render.com/deploy?repo=https://github.com/TheCarlosS5/forma-gestion-proyectos-aprendices).
+2. Inicia sesión con tu cuenta de GitHub y haz clic en **Apply** (Render creará automáticamente la base `forma-db` y el servicio web `forma-adso` con `TRUST_PROXY=1`, `SETTINGS_ENCRYPTION_KEY` autogenerada y SSL automático en `server/db.js`).
+3. Espera a que termine el build Docker (~2–3 minutos) y abre la URL pública `https://forma-adso.onrender.com` (o la asignada por tu cuenta).
+4. *(Opcional)* Si deseas cerrar el modo demostración en producción, cambia `DEMO_MODE=false` en **Environment** de Render y define `ADMIN_EMAIL` y `ADMIN_PASSWORD` (>= 12 caracteres).
+
 ## Pruebas automatizadas
 
 ```powershell
