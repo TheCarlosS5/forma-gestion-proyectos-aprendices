@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   title text NOT NULL, description text NOT NULL, status text NOT NULL
   CHECK (status IN ('pending', 'in_progress', 'review', 'completed')),
   priority text NOT NULL CHECK (priority IN ('low', 'medium', 'high')),
-  assignee_id text REFERENCES users, due_date date, blocked_reason text NOT NULL DEFAULT '',
+  assignee_id text REFERENCES users ON DELETE SET NULL, due_date date, blocked_reason text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now(), updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE TABLE IF NOT EXISTS task_comments (
@@ -78,3 +78,11 @@ CREATE INDEX IF NOT EXISTS projects_team_idx ON projects (team_id);
 CREATE INDEX IF NOT EXISTS deliverables_project_idx ON deliverables (project_id);
 CREATE INDEX IF NOT EXISTS evidences_deliverable_idx ON evidences (deliverable_id);
 CREATE INDEX IF NOT EXISTS activity_project_date_idx ON activity (project_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_team_members_user ON team_members (user_id, team_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions (expires_at);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id);
+CREATE INDEX IF NOT EXISTS idx_evidence_reviews_evidence ON evidence_reviews (evidence_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_drafts_project ON ai_drafts (project_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks (assignee_id);
+CREATE INDEX IF NOT EXISTS idx_activity_task ON activity (task_id);
+CREATE INDEX IF NOT EXISTS idx_evidences_author ON evidences (author_id);

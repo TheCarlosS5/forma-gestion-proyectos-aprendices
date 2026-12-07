@@ -1,6 +1,6 @@
 -- ============================================================================
 -- Forma · Plataforma de Seguimiento de Proyectos de Aprendices (Proyecto 11)
--- Script SQL para PostgreSQL (compatible con PostgreSQL 14 - 19 / pgAdmin 4)
+-- Esquema SQL de 14 tablas para PostgreSQL (14 - 19 / pgAdmin 4)
 -- ============================================================================
 -- Uso recomendado en PostgreSQL:
 --   CREATE DATABASE forma;
@@ -55,6 +55,8 @@ CREATE TABLE IF NOT EXISTS projects (
   sprint text NOT NULL DEFAULT 'Sprint 1',
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS ficha text NOT NULL DEFAULT '';
+ALTER TABLE projects ADD COLUMN IF NOT EXISTS sprint text NOT NULL DEFAULT 'Sprint 1';
 
 CREATE TABLE IF NOT EXISTS tasks (
   id text PRIMARY KEY,
@@ -63,7 +65,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   description text NOT NULL,
   status text NOT NULL CHECK (status IN ('pending', 'in_progress', 'review', 'completed')),
   priority text NOT NULL CHECK (priority IN ('low', 'medium', 'high')),
-  assignee_id text REFERENCES users,
+  assignee_id text REFERENCES users ON DELETE SET NULL,
   due_date date,
   blocked_reason text NOT NULL DEFAULT '',
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -132,6 +134,8 @@ CREATE TABLE IF NOT EXISTS ai_drafts (
   model text NOT NULL DEFAULT 'local-template',
   created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE ai_drafts ADD COLUMN IF NOT EXISTS prompt text NOT NULL DEFAULT '';
+ALTER TABLE ai_drafts ADD COLUMN IF NOT EXISTS model text NOT NULL DEFAULT 'local-template';
 
 CREATE TABLE IF NOT EXISTS app_metadata (key text PRIMARY KEY);
 
@@ -147,6 +151,14 @@ CREATE INDEX IF NOT EXISTS projects_team_idx ON projects (team_id);
 CREATE INDEX IF NOT EXISTS deliverables_project_idx ON deliverables (project_id);
 CREATE INDEX IF NOT EXISTS evidences_deliverable_idx ON evidences (deliverable_id);
 CREATE INDEX IF NOT EXISTS activity_project_date_idx ON activity (project_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_team_members_user ON team_members (user_id, team_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_expires ON sessions (expires_at);
+CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions (user_id);
+CREATE INDEX IF NOT EXISTS idx_evidence_reviews_evidence ON evidence_reviews (evidence_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_drafts_project ON ai_drafts (project_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks (assignee_id);
+CREATE INDEX IF NOT EXISTS idx_activity_task ON activity (task_id);
+CREATE INDEX IF NOT EXISTS idx_evidences_author ON evidences (author_id);
 
 -- Para cargar los usuarios con hashes scrypt seguros y los proyectos ADSO reales:
 -- Ejecuta desde la raíz del proyecto:

@@ -28,7 +28,8 @@ process.on('SIGINT', () => stop(0));
 process.on('SIGTERM', () => stop(0));
 
 launch(['--watch', 'server/index.js']);
-const healthUrl = `http://127.0.0.1:${process.env.PORT || 3001}/api/health`;
+const host = process.env.HOST && process.env.HOST !== '0.0.0.0' ? process.env.HOST : '127.0.0.1';
+const healthUrl = `http://${host}:${process.env.PORT || 3001}/api/health`;
 const deadline = Date.now() + 30_000;
 while (!stopping && Date.now() < deadline) {
   try {
