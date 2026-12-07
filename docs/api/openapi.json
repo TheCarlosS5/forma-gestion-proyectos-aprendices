@@ -64,6 +64,57 @@
           "error": {
             "type": "string",
             "example": "No se encontró este proyecto."
+          },
+          "code": {
+            "type": "string",
+            "example": "RATE_LIMITED"
+          },
+          "retryAfter": {
+            "type": "integer",
+            "example": 3
+          }
+        }
+      },
+      "AiStatus": {
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string",
+            "example": "local"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "example": "local"
+          },
+          "model": {
+            "type": "string",
+            "example": "local-template"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "rateLimits": {
+            "type": "object",
+            "properties": {
+              "cooldownSeconds": {
+                "type": "integer",
+                "example": 3
+              },
+              "cooldownMs": {
+                "type": "integer",
+                "example": 3000
+              },
+              "maxPerMinute": {
+                "type": "integer",
+                "example": 12
+              }
+            }
           }
         }
       },
@@ -335,6 +386,10 @@
             "type": "string",
             "nullable": true
           },
+          "fileSize": {
+            "type": "integer",
+            "nullable": true
+          },
           "status": {
             "type": "string",
             "enum": [
@@ -482,6 +537,9 @@
           },
           "dbInfo": {
             "$ref": "#/components/schemas/DbInfo"
+          },
+          "aiStatus": {
+            "$ref": "#/components/schemas/AiStatus"
           }
         }
       }
@@ -2225,7 +2283,7 @@
         "tags": [
           "Asistente IA"
         ],
-        "summary": "Consultar motor IA activo (Google AI Studio, OpenAI o plantilla local)",
+        "summary": "Consultar motor IA activo y políticas de cooldown/rate-limit",
         "security": [
           {
             "cookieAuth": []
@@ -2237,27 +2295,17 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "provider": {
-                      "type": "string"
-                    },
-                    "configured": {
-                      "type": "boolean"
-                    },
-                    "source": {
-                      "type": "string"
-                    },
-                    "model": {
-                      "type": "string"
-                    },
-                    "models": {
-                      "type": "array",
-                      "items": {
-                        "type": "string"
-                      }
-                    }
-                  }
+                  "$ref": "#/components/schemas/AiStatus"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
                 }
               }
             }
@@ -2270,7 +2318,7 @@
         "tags": [
           "Asistente IA"
         ],
-        "summary": "Guardar o limpiar API Key gratuita de Google AI Studio en el espacio (Instructor)",
+        "summary": "Guardar o limpiar API Key cifrada de Google AI Studio en el espacio",
         "security": [
           {
             "cookieAuth": []
@@ -2299,7 +2347,14 @@
         },
         "responses": {
           "200": {
-            "description": "Configuración actualizada sin exponer la clave"
+            "description": "Configuración actualizada sin exponer la clave",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiStatus"
+                }
+              }
+            }
           },
           "400": {
             "description": "API Key o modelo inválido",
@@ -2311,8 +2366,28 @@
               }
             }
           },
+          "401": {
+            "description": "Sesión requerida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "403": {
             "description": "Requiere rol instructor",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Cooldown o límite de solicitudes alcanzado",
             "content": {
               "application/json": {
                 "schema": {
@@ -2335,22 +2410,14 @@
             "cookieAuth": []
           }
         ],
-        "responses": {
-          "200": {
-            "description": "Lista filtrada de modelos de texto gratuitos sin video/imagen/audio"
-          }
-        }
-      }
-    },
-    "/ai/test": {
-      "post": {
-        "tags": [
-          "Asistente IA"
-        ],
-        "summary": "Probar conexión con Google AI Studio usando clave del navegador, espacio o .env",
-        "security": [
+        "parameters": [
           {
-            "cookieAuth": []
+            "name": "x-gemini-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -2373,7 +2440,83 @@
         },
         "responses": {
           "200": {
-            "description": "Conexión exitosa con latencia en ms"
+            "description": "Lista filtrada de modelos de texto gratuitos sin video/imagen/audio"
+          },
+          "401": {
+            "description": "Sesión requerida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requiere rol administrativo o clave personal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Cooldown o límite alcanzado",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/ai/test": {
+      "post": {
+        "tags": [
+          "Asistente IA"
+        ],
+        "summary": "Probar conexión con Google AI Studio usando clave del navegador, espacio o .env",
+        "security": [
+          {
+            "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-gemini-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "apiKey": {
+                    "type": "string"
+                  },
+                  "model": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Conexión exitosa con latencia en ms y modelos descubiertos"
           },
           "400": {
             "description": "API Key ausente o rechazada por Google AI Studio",
@@ -2385,8 +2528,38 @@
               }
             }
           },
+          "401": {
+            "description": "Sesión requerida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Requiere rol administrativo o clave personal",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "429": {
-            "description": "Límite gratuito temporal alcanzado",
+            "description": "Límite gratuito temporal o cooldown alcanzado (incluye Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Error de red o proveedor externo",
             "content": {
               "application/json": {
                 "schema": {
@@ -2403,10 +2576,20 @@
         "tags": [
           "Asistente IA"
         ],
-        "summary": "Chatbot contextual según el rol (Copiloto de Instructor o Tutor de Aprendiz)",
+        "summary": "Chatbot contextual por rol (Copiloto / Tutor) con defensa anti-prompt-injection",
         "security": [
           {
             "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-gemini-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -2462,8 +2645,38 @@
               }
             }
           },
+          "401": {
+            "description": "Sesión requerida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
           "404": {
             "description": "Proyecto no accesible para el usuario",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Cooldown o límite por minuto alcanzado (incluye Retry-After)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Proveedor de IA externo no disponible",
             "content": {
               "application/json": {
                 "schema": {
@@ -2484,6 +2697,16 @@
         "security": [
           {
             "cookieAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "x-gemini-api-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "requestBody": {
@@ -2518,6 +2741,9 @@
                   "to": {
                     "type": "string",
                     "format": "date"
+                  },
+                  "model": {
+                    "type": "string"
                   }
                 }
               }
@@ -2545,6 +2771,36 @@
           },
           "400": {
             "description": "Parámetros inválidos",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sesión requerida",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Proyecto no accesible",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Cooldown o límite por minuto alcanzado (incluye Retry-After)",
             "content": {
               "application/json": {
                 "schema": {

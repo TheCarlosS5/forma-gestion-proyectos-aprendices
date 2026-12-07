@@ -35,7 +35,29 @@ export const openApiSpec = {
       Error: {
         type: 'object',
         required: ['error'],
-        properties: { error: { type: 'string', example: 'No se encontró este proyecto.' } },
+        properties: {
+          error: { type: 'string', example: 'No se encontró este proyecto.' },
+          code: { type: 'string', example: 'RATE_LIMITED' },
+          retryAfter: { type: 'integer', example: 3 },
+        },
+      },
+      AiStatus: {
+        type: 'object',
+        properties: {
+          provider: { type: 'string', example: 'local' },
+          configured: { type: 'boolean' },
+          source: { type: 'string', example: 'local' },
+          model: { type: 'string', example: 'local-template' },
+          models: { type: 'array', items: { type: 'string' } },
+          rateLimits: {
+            type: 'object',
+            properties: {
+              cooldownSeconds: { type: 'integer', example: 3 },
+              cooldownMs: { type: 'integer', example: 3000 },
+              maxPerMinute: { type: 'integer', example: 12 },
+            },
+          },
+        },
       },
       DbInfo: {
         type: 'object',
@@ -142,6 +164,7 @@ export const openApiSpec = {
           url: { type: 'string', nullable: true },
           fileName: { type: 'string', nullable: true },
           mimeType: { type: 'string', nullable: true },
+          fileSize: { type: 'integer', nullable: true },
           status: { type: 'string', enum: ['submitted', 'approved', 'changes_requested'] },
           authorId: { type: 'string' },
           reviewNote: { type: 'string' },
@@ -186,6 +209,7 @@ export const openApiSpec = {
           aiDrafts: { type: 'array', items: { $ref: '#/components/schemas/AiDraft' } },
           activity: { type: 'array', items: { type: 'object' } },
           dbInfo: { $ref: '#/components/schemas/DbInfo' },
+          aiStatus: { $ref: '#/components/schemas/AiStatus' },
         },
       },
     },
@@ -747,29 +771,32 @@ export const openApiSpec = {
     '/ai/status': {
       get: {
         tags: ['Asistente IA'],
-        summary: 'Consultar motor IA activo (Google AI Studio, OpenAI o plantilla local)',
+        summary: 'Consultar motor IA activo y políticas de cooldown/rate-limit',
         security: authSecurity,
         responses: {
           200: {
             description: 'Estado sin exponer claves secretas',
-            content: { 'application/json': { schema: { type: 'object', properties: { provider: { type: 'string' }, configured: { type: 'boolean' }, source: { type: 'string' }, model: { type: 'string' }, models: { type: 'array', items: { type: 'string' } } } } } },
+            content: jsonRef('AiStatus'),
           },
+          401: errorRef('Sesión requerida'),
         },
       },
     },
     '/ai/config': {
       post: {
         tags: ['Asistente IA'],
-        summary: 'Guardar o limpiar API Key gratuita de Google AI Studio en el espacio (Instructor)',
+        summary: 'Guardar o limpiar API Key cifrada de Google AI Studio en el espacio',
         security: authSecurity,
         requestBody: {
           required: true,
           content: { 'application/json': { schema: { type: 'object', properties: { apiKey: { type: 'string' }, model: { type: 'string' }, clear: { type: 'boolean' } } } } },
         },
         responses: {
-          200: { description: 'Configuración actualizada sin exponer la clave' },
+          200: { description: 'Configuración actualizada sin exponer la clave', content: jsonRef('AiStatus') },
           400: errorRef('API Key o modelo inválido'),
+          401: errorRef('Sesión requerida'),
           403: errorRef('Requiere rol instructor'),
+          429: errorRef('Cooldown o límite de solicitudes alcanzado'),
         },
       },
     },
@@ -778,7 +805,17 @@ export const openApiSpec = {
         tags: ['Asistente IA'],
         summary: 'Listar modelos Gemini gratuitos de texto (Lite) disponibles para la API Key',
         security: authSecurity,
-        responses: { 200: { description: 'Lista filtrada de modelos de texto gratuitos sin video/imagen/audio' } },
+        parameters: [{ name: 'x-gemini-api-key', in: 'header', required: false, schema: { type: 'string' } }],
+        requestBody: {
+          required: false,
+          content: { 'application/json': { schema: { type: 'object', properties: { apiKey: { type: 'string' }, model: { type: 'string' } } } } },
+        },
+        responses: {
+          200: { description: 'Lista filtrada de modelos de texto gratuitos sin video/imagen/audio' },
+          401: errorRef('Sesión requerida'),
+          403: errorRef('Requiere rol administrativo o clave personal'),
+          429: errorRef('Cooldown o límite alcanzado'),
+        },
       },
     },
     '/ai/test': {
@@ -786,22 +823,27 @@ export const openApiSpec = {
         tags: ['Asistente IA'],
         summary: 'Probar conexión con Google AI Studio usando clave del navegador, espacio o .env',
         security: authSecurity,
+        parameters: [{ name: 'x-gemini-api-key', in: 'header', required: false, schema: { type: 'string' } }],
         requestBody: {
           required: false,
           content: { 'application/json': { schema: { type: 'object', properties: { apiKey: { type: 'string' }, model: { type: 'string' } } } } },
         },
         responses: {
-          200: { description: 'Conexión exitosa con latencia en ms' },
+          200: { description: 'Conexión exitosa con latencia en ms y modelos descubiertos' },
           400: errorRef('API Key ausente o rechazada por Google AI Studio'),
-          429: errorRef('Límite gratuito temporal alcanzado'),
+          401: errorRef('Sesión requerida'),
+          403: errorRef('Requiere rol administrativo o clave personal'),
+          429: errorRef('Límite gratuito temporal o cooldown alcanzado (incluye Retry-After)'),
+          502: errorRef('Error de red o proveedor externo'),
         },
       },
     },
     '/ai/chat': {
       post: {
         tags: ['Asistente IA'],
-        summary: 'Chatbot contextual según el rol (Copiloto de Instructor o Tutor de Aprendiz)',
+        summary: 'Chatbot contextual por rol (Copiloto / Tutor) con defensa anti-prompt-injection',
         security: authSecurity,
+        parameters: [{ name: 'x-gemini-api-key', in: 'header', required: false, schema: { type: 'string' } }],
         requestBody: {
           required: true,
           content: {
@@ -822,7 +864,10 @@ export const openApiSpec = {
         responses: {
           200: { description: 'Respuesta contextual del rol y modelo usado' },
           400: errorRef('Mensaje inválido'),
+          401: errorRef('Sesión requerida'),
           404: errorRef('Proyecto no accesible para el usuario'),
+          429: errorRef('Cooldown o límite por minuto alcanzado (incluye Retry-After)'),
+          502: errorRef('Proveedor de IA externo no disponible'),
         },
       },
     },
@@ -831,6 +876,7 @@ export const openApiSpec = {
         tags: ['Asistente IA'],
         summary: 'Generar borrador de historia de usuario o resumen de avance',
         security: authSecurity,
+        parameters: [{ name: 'x-gemini-api-key', in: 'header', required: false, schema: { type: 'string' } }],
         requestBody: {
           required: true,
           content: {
@@ -844,6 +890,7 @@ export const openApiSpec = {
                   prompt: { type: 'string', maxLength: 1500 },
                   from: { type: 'string', format: 'date' },
                   to: { type: 'string', format: 'date' },
+                  model: { type: 'string' },
                 },
               },
             },
@@ -855,6 +902,9 @@ export const openApiSpec = {
             content: { 'application/json': { schema: { type: 'object', properties: { text: { type: 'string' }, model: { type: 'string' } } } } },
           },
           400: errorRef('Parámetros inválidos'),
+          401: errorRef('Sesión requerida'),
+          404: errorRef('Proyecto no accesible'),
+          429: errorRef('Cooldown o límite por minuto alcanzado (incluye Retry-After)'),
           502: errorRef('Proveedor de IA externo no disponible'),
         },
       },
@@ -912,21 +962,44 @@ const docsHtml = `<!doctype html>
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>Forma · Documentación API REST (OpenAPI 3.0)</title>
   <style>
-    :root { color-scheme: dark; font-family: Inter, system-ui, sans-serif; background: #100e17; color: #f3effa; }
+    :root {
+      color-scheme: dark light;
+      font-family: Inter, system-ui, sans-serif;
+      --bg: oklch(0.145 0.018 286);
+      --card: oklch(0.205 0.025 286);
+      --border: oklch(0.305 0.028 286);
+      --text: oklch(0.955 0.012 286);
+      --muted: oklch(0.765 0.024 286);
+      --primary: oklch(0.815 0.125 292);
+      --secondary: oklch(0.835 0.105 162);
+      background: var(--bg);
+      color: var(--text);
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: oklch(0.982 0.008 286);
+        --card: oklch(0.948 0.012 286);
+        --border: oklch(0.84 0.018 286);
+        --text: oklch(0.19 0.022 286);
+        --muted: oklch(0.41 0.025 286);
+        --primary: oklch(0.47 0.165 292);
+        --secondary: oklch(0.45 0.118 162);
+      }
+    }
     body { max-width: 1020px; margin: 0 auto; padding: 32px 20px 64px; line-height: 1.5; }
-    h1 { margin: 0 0 8px; font-size: 2rem; color: #c5adff; }
-    p.lead { color: #b5acc6; margin: 0 0 24px; }
+    h1 { margin: 0 0 8px; font-size: 2rem; color: var(--primary); }
+    p.lead { color: var(--muted); margin: 0 0 24px; }
     .meta { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 28px; }
-    .pill { padding: 6px 12px; border-radius: 999px; background: #1b1725; border: 1px solid #322a42; font-size: .85rem; color: #b5acc6; text-decoration: none; }
-    .pill strong { color: #87ddbd; }
-    .route { display: grid; grid-template-columns: 82px minmax(180px, 260px) 1fr; gap: 12px; align-items: center; padding: 12px 14px; margin-bottom: 8px; border-radius: 12px; background: #1b1725; border: 1px solid #322a42; }
+    .pill { padding: 6px 12px; border-radius: 999px; background: var(--card); border: 1px solid var(--border); font-size: .85rem; color: var(--muted); text-decoration: none; }
+    .pill strong { color: var(--secondary); }
+    .route { display: grid; grid-template-columns: 82px minmax(180px, 260px) 1fr; gap: 12px; align-items: center; padding: 12px 14px; margin-bottom: 8px; border-radius: 12px; background: var(--card); border: 1px solid var(--border); }
     .method { text-align: center; font-weight: 700; font-size: .78rem; padding: 4px 8px; border-radius: 8px; }
-    .GET { background: #1f3938; color: #87ddbd; }
-    .POST { background: #33244f; color: #c5adff; }
-    .PATCH { background: #3f2d27; color: #f4bb85; }
-    .DELETE { background: #41212f; color: #f5a9be; }
-    code { font-family: ui-monospace, Consolas, monospace; font-size: .88rem; color: #f3effa; }
-    span.desc { color: #b5acc6; font-size: .9rem; }
+    .GET { background: color-mix(in oklch, var(--secondary) 18%, transparent); color: var(--secondary); }
+    .POST { background: color-mix(in oklch, var(--primary) 20%, transparent); color: var(--primary); }
+    .PATCH { background: oklch(0.835 0.095 62 / 0.18); color: oklch(0.835 0.095 62); }
+    .DELETE { background: oklch(0.805 0.118 8 / 0.18); color: oklch(0.805 0.118 8); }
+    code { font-family: ui-monospace, Consolas, monospace; font-size: .88rem; color: var(--text); }
+    span.desc { color: var(--muted); font-size: .9rem; }
     @media (max-width: 680px) { .route { grid-template-columns: 76px 1fr; } span.desc { grid-column: 1 / -1; } }
   </style>
 </head>
