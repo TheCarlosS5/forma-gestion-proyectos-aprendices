@@ -13,11 +13,25 @@ function maskConnectionString(connectionString) {
   }
 }
 
+function needsSsl(connectionString) {
+  if (process.env.DATABASE_SSL === 'true') return true
+  try {
+    const parsed = new URL(connectionString)
+    if (parsed.searchParams.get('sslmode') === 'require') return true
+    return /\.(render\.com|neon\.tech|supabase\.co)$/i.test(parsed.hostname)
+  } catch {
+    return false
+  }
+}
+
 export async function openDatabase() {
   const connectionString = process.env.DATABASE_URL
   if (connectionString) {
     pg.types.setTypeParser(pg.types.builtins.DATE, value => value)
-    const pool = new pg.Pool({ connectionString })
+    const pool = new pg.Pool({
+      connectionString,
+      ...(needsSsl(connectionString) ? { ssl: { rejectUnauthorized: false } } : {}),
+    })
     return {
       engine: 'postgresql',
       location: maskConnectionString(connectionString),

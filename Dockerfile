@@ -18,6 +18,7 @@ COPY --chown=node:node --from=build /app/dist ./dist
 COPY --chown=node:node server ./server
 COPY --chown=node:node scripts ./scripts
 COPY --chown=node:node database ./database
+RUN mkdir -p /app/.data && chown -R node:node /app/.data
 USER node
 EXPOSE 3001
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
