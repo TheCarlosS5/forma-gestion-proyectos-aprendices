@@ -12,6 +12,7 @@ process.env.PGLITE_DIR = 'memory://'
 process.env.DEMO_MODE = 'true'
 process.env.AI_API_KEY = ''
 process.env.GEMINI_API_KEY = ''
+process.env.FORMA_AI_COOLDOWN_MS = '0'
 
 const { startServer } = await import('../server/index.js')
 
