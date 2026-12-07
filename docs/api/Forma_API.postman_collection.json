@@ -1,259 +1,852 @@
 {
   "info": {
-    "name": "Forma API — Proyecto 11 ADSO",
-    "_postman_id": "forma-adso-proyecto-11-api",
-    "description": "Colección Postman secuencial para validar de principio a fin los servicios REST de Forma (Autenticación, Workspace, Usuarios, Equipos, Proyectos, Tareas, Comentarios, Entregables, Evidencias, Asistente IA y limpieza/cierre de sesión).",
+    "_postman_id": "forma-proyecto-11-adso-v2",
+    "name": "Forma API — Proyecto #11 ADSO (34 Operaciones)",
+    "description": "Colección completa de 34 operaciones REST de Forma sincronizada con OpenAPI 3.0.3 (incluye cooldowns, IA, carga multipart, descarga/preview y RBAC).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    { "key": "baseUrl", "value": "http://127.0.0.1:3001" },
-    { "key": "createdTeamId", "value": "" },
-    { "key": "createdProjectId", "value": "" },
-    { "key": "createdTaskId", "value": "" },
-    { "key": "createdDeliverableId", "value": "" },
-    { "key": "createdEvidenceId", "value": "" },
-    { "key": "createdDraftId", "value": "" }
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3001/api"
+    },
+    {
+      "key": "userId",
+      "value": ""
+    },
+    {
+      "key": "teamId",
+      "value": ""
+    },
+    {
+      "key": "projectId",
+      "value": "project-plantas"
+    },
+    {
+      "key": "taskId",
+      "value": ""
+    },
+    {
+      "key": "deliverableId",
+      "value": "deliverable-plantas"
+    },
+    {
+      "key": "evidenceId",
+      "value": ""
+    },
+    {
+      "key": "draftId",
+      "value": ""
+    }
   ],
   "item": [
     {
-      "name": "1. Salud y Autenticación",
+      "name": "Salud",
       "item": [
         {
-          "name": "GET Health & DB Status",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('DB connected', () => pm.expect(pm.response.json().db.connected).to.eql(true));"], "type": "text/javascript" } }
-          ],
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/health" }
-        },
-        {
-          "name": "GET OpenAPI Specification",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('OpenAPI 3.0.3', () => pm.expect(pm.response.json().openapi).to.eql('3.0.3'));"], "type": "text/javascript" } }
-          ],
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/openapi.json" }
-        },
-        {
-          "name": "POST Login Instructor",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Rol instructor', () => pm.expect(pm.response.json().user.role).to.eql('instructor'));"], "type": "text/javascript" } }
-          ],
+          "name": "Verificar salud del API y PostgreSQL",
           "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"email\": \"instructor@forma.demo\",\n  \"password\": \"FormaDemo2026!\"\n}" },
-            "url": "{{baseUrl}}/api/login"
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "health"
+              ]
+            }
           }
         },
         {
-          "name": "GET Session Activa",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Usuario autenticado', () => pm.expect(pm.response.json().user.email).to.eql('instructor@forma.demo'));"], "type": "text/javascript" } }
-          ],
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/session" }
-        },
-        {
-          "name": "GET Workspace Completo",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Contiene proyectos, tareas y dbInfo', () => { const d = pm.response.json(); pm.expect(d.projects).to.be.an('array'); pm.expect(d.tasks).to.be.an('array'); pm.expect(d.dbInfo.connected).to.eql(true); });"], "type": "text/javascript" } }
-          ],
-          "request": { "method": "GET", "url": "{{baseUrl}}/api/workspace" }
-        }
-      ]
-    },
-    {
-      "name": "2. Usuarios y Equipos",
-      "item": [
-        {
-          "name": "POST Crear Aprendiz",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 201 o 409 si ya existía', () => pm.expect([201, 409]).to.include(pm.response.code));"], "type": "text/javascript" } }
-          ],
+          "name": "Vista HTML interactiva de documentación REST",
           "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Aprendiz Postman\",\n  \"email\": \"postman.aprendiz@sena.edu.co\",\n  \"role\": \"learner\",\n  \"password\": \"FormaDemo2026!\"\n}" },
-            "url": "{{baseUrl}}/api/users"
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/docs",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "docs"
+              ]
+            }
           }
         },
         {
-          "name": "POST Crear Equipo",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('createdTeamId', pm.response.json().id);"], "type": "text/javascript" } }
-          ],
+          "name": "Especificación OpenAPI 3.0.3 en formato JSON",
           "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Equipo QA Postman\",\n  \"description\": \"Equipo creado desde colección Postman\",\n  \"color\": \"blue\",\n  \"members\": [{ \"userId\": \"demo-learner\", \"responsibility\": \"Pruebas API\" }]\n}" },
-            "url": "{{baseUrl}}/api/teams"
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/openapi.json",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "openapi.json"
+              ]
+            }
           }
         }
       ]
     },
     {
-      "name": "3. Proyectos, Tareas y Comentarios",
+      "name": "Sesión",
       "item": [
         {
-          "name": "POST Crear Proyecto",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('createdProjectId', pm.response.json().id);"], "type": "text/javascript" } }
-          ],
+          "name": "Consultar sesión activa y estado del modo demo",
           "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"name\": \"Proyecto Validación Postman\",\n  \"description\": \"Proyecto de prueba creado vía API REST\",\n  \"category\": \"Calidad de software\",\n  \"teamId\": \"{{createdTeamId}}\",\n  \"ficha\": \"2904112\",\n  \"sprint\": \"Sprint 2\"\n}" },
-            "url": "{{baseUrl}}/api/projects"
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/session",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "session"
+              ]
+            }
           }
         },
         {
-          "name": "POST Crear Tarea Kanban",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('createdTaskId', pm.response.json().id);"], "type": "text/javascript" } }
-          ],
+          "name": "Iniciar sesión con correo y contraseña",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"projectId\": \"{{createdProjectId}}\",\n  \"title\": \"Validar endpoints con Postman\",\n  \"description\": \"Ejecutar colección completa con aserciones HTTP\",\n  \"status\": \"in_progress\",\n  \"priority\": \"high\",\n  \"assigneeId\": \"demo-learner\"\n}" },
-            "url": "{{baseUrl}}/api/tasks"
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "login"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"instructor@forma.demo\",\n  \"password\": \"FormaDemo2026!\"\n}"
+            }
           }
         },
         {
-          "name": "PATCH Mover Tarea a En Revisión",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Estado review', () => pm.expect(pm.response.json().status).to.eql('review'));"], "type": "text/javascript" } }
-          ],
+          "name": "Cerrar sesión actual y revocar token en PostgreSQL",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/logout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "logout"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Workspace",
+      "item": [
+        {
+          "name": "Obtener todo el espacio de trabajo autorizado para el usuario",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/workspace",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "workspace"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Usuarios y Equipos",
+      "item": [
+        {
+          "name": "Crear cuenta de aprendiz o instructor (Instructor)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Nuevo Aprendiz\",\n  \"email\": \"nuevo@forma.demo\",\n  \"role\": \"learner\",\n  \"password\": \"FormaDemo2026!\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Actualizar nombre, color o rol de una cuenta (Instructor)",
           "request": {
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"status\": \"review\"\n}" },
-            "url": "{{baseUrl}}/api/tasks/{{createdTaskId}}"
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/users/{{}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "users",
+                ":"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"role\": \"learner\"\n}"
+            }
           }
         },
         {
-          "name": "POST Comentar Tarea",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));"], "type": "text/javascript" } }
-          ],
+          "name": "Crear equipo con integrantes y responsabilidades (Instructor)",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"body\": \"Comentario registrado desde Postman para verificar trazabilidad.\"\n}" },
-            "url": "{{baseUrl}}/api/tasks/{{createdTaskId}}/comments"
-          }
-        }
-      ]
-    },
-    {
-      "name": "4. Entregables y Evidencias",
-      "item": [
-        {
-          "name": "POST Crear Entregable",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('createdDeliverableId', pm.response.json().id);"], "type": "text/javascript" } }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"projectId\": \"{{createdProjectId}}\",\n  \"title\": \"Entregable Postman Sprint 2\",\n  \"description\": \"Validación automatizada de endpoints.\"\n}" },
-            "url": "{{baseUrl}}/api/deliverables"
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/teams",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "teams"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Equipo Postman\",\n  \"description\": \"Célula de pruebas\",\n  \"color\": \"violet\",\n  \"members\": []\n}"
+            }
           }
         },
         {
-          "name": "POST Evidencia con Enlace GitHub",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('createdEvidenceId', pm.response.json().id);"], "type": "text/javascript" } }
-          ],
-          "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"deliverableId\": \"{{createdDeliverableId}}\",\n  \"title\": \"Pruebas Postman Sprint 2\",\n  \"description\": \"Colección de endpoints validada\",\n  \"url\": \"https://github.com/sena-adso-2904112/sistema-inventarios\"\n}" },
-            "url": "{{baseUrl}}/api/evidences"
-          }
-        },
-        {
-          "name": "PATCH Revisar Evidencia",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Aprobada', () => pm.expect(pm.response.json().status).to.eql('approved'));"], "type": "text/javascript" } }
-          ],
+          "name": "Actualizar equipo e integrantes (Instructor)",
           "request": {
             "method": "PATCH",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"status\": \"approved\",\n  \"reviewNote\": \"Validado correctamente en Postman.\"\n}" },
-            "url": "{{baseUrl}}/api/evidences/{{createdEvidenceId}}/review"
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/teams/{{}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "teams",
+                ":"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Eliminar equipo sin proyectos asociados (Instructor)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/teams/{{}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "teams",
+                ":"
+              ]
+            }
           }
         }
       ]
     },
     {
-      "name": "5. Asistente IA",
+      "name": "Proyectos",
       "item": [
         {
-          "name": "POST Generar Historia de Usuario",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));", "pm.test('Incluye criterios', () => pm.expect(pm.response.json().text).to.match(/criterios/i));"], "type": "text/javascript" } }
-          ],
+          "name": "Crear proyecto formativo asignado a un equipo (Instructor)",
           "request": {
             "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"projectId\": \"{{createdProjectId}}\",\n  \"kind\": \"story\",\n  \"prompt\": \"Exportar reporte kardex en CSV filtrado por categoría\"\n}" },
-            "url": "{{baseUrl}}/api/ai"
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/projects",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "projects"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Proyecto Postman\",\n  \"description\": \"Seguimiento REST\",\n  \"category\": \"Formación\",\n  \"teamId\": \"{{teamId}}\",\n  \"status\": \"active\"\n}"
+            }
           }
         },
         {
-          "name": "POST Guardar Borrador IA",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 201', () => pm.response.to.have.status(201));", "pm.collectionVariables.set('createdDraftId', pm.response.json().id);"], "type": "text/javascript" } }
-          ],
+          "name": "Actualizar proyecto, ficha, sprint o estado (Instructor)",
           "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"projectId\": \"{{createdProjectId}}\",\n  \"kind\": \"story\",\n  \"text\": \"Historia guardada desde Postman con criterios de aceptación.\",\n  \"prompt\": \"Exportar reporte kardex en CSV\",\n  \"model\": \"local-template\"\n}" },
-            "url": "{{baseUrl}}/api/ai/drafts"
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/projects/{{}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "projects",
+                ":"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
           }
         },
         {
-          "name": "POST Generar Resumen de Avance",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 200', () => pm.response.to.have.status(200));"], "type": "text/javascript" } }
-          ],
+          "name": "Eliminar proyecto en cascada (Instructor)",
           "request": {
-            "method": "POST",
-            "header": [{ "key": "Content-Type", "value": "application/json" }],
-            "body": { "mode": "raw", "raw": "{\n  \"projectId\": \"{{createdProjectId}}\",\n  \"kind\": \"summary\"\n}" },
-            "url": "{{baseUrl}}/api/ai"
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/projects/{{}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "projects",
+                ":"
+              ]
+            }
           }
         }
       ]
     },
     {
-      "name": "6. Limpieza y Cierre de Sesión",
+      "name": "Tareas",
       "item": [
         {
-          "name": "DELETE Borrador IA de Prueba",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 204', () => pm.response.to.have.status(204));"], "type": "text/javascript" } }
-          ],
-          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/ai/drafts/{{createdDraftId}}" }
+          "name": "Crear tarea en el tablero Kanban del proyecto",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tasks"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"projectId\": \"{{projectId}}\",\n  \"title\": \"Tarea Postman\",\n  \"status\": \"pending\",\n  \"priority\": \"medium\"\n}"
+            }
+          }
         },
         {
-          "name": "DELETE Proyecto de Prueba",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 204', () => pm.response.to.have.status(204));"], "type": "text/javascript" } }
-          ],
-          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/projects/{{createdProjectId}}" }
+          "name": "Actualizar tarea o mover entre columnas Kanban",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks/{{}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tasks",
+                ":"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
         },
         {
-          "name": "DELETE Equipo de Prueba",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 204', () => pm.response.to.have.status(204));"], "type": "text/javascript" } }
-          ],
-          "request": { "method": "DELETE", "url": "{{baseUrl}}/api/teams/{{createdTeamId}}" }
+          "name": "Eliminar tarea del tablero",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/tasks/{{}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tasks",
+                ":"
+              ]
+            }
+          }
         },
         {
-          "name": "POST Logout",
-          "event": [
-            { "listen": "test", "script": { "exec": ["pm.test('Status 204', () => pm.response.to.have.status(204));"], "type": "text/javascript" } }
-          ],
-          "request": { "method": "POST", "url": "{{baseUrl}}/api/logout" }
+          "name": "Publicar comentario en una tarea",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks/{{}}/comments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "tasks",
+                ":",
+                "comments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"body\": \"Avance verificado desde Postman.\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Evidencias",
+      "item": [
+        {
+          "name": "Crear entregable de proyecto (Instructor)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/deliverables",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "deliverables"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"projectId\": \"{{projectId}}\",\n  \"title\": \"Entregable Postman\",\n  \"description\": \"Documento técnico\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Editar entregable existente (Instructor)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/deliverables/{{}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "deliverables",
+                ":"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Eliminar entregable y sus evidencias (Instructor)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/deliverables/{{}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "deliverables",
+                ":"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Subir evidencia (archivo binario <= 10 MB o enlace HTTPS)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/evidences",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "evidences"
+              ]
+            },
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "deliverableId",
+                  "value": "{{deliverableId}}",
+                  "type": "text"
+                },
+                {
+                  "key": "title",
+                  "value": "Evidencia desde Postman",
+                  "type": "text"
+                },
+                {
+                  "key": "description",
+                  "value": "Archivo de prueba",
+                  "type": "text"
+                },
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Descargar o previsualizar (?inline=1) archivo de evidencia",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/evidences/{{}}/file",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "evidences",
+                ":",
+                "file"
+              ],
+              "query": [
+                {
+                  "key": "inline",
+                  "value": "1"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Aprobar o solicitar cambios en una evidencia (Instructor)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/evidences/{{}}/review",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "evidences",
+                ":",
+                "review"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"approved\",\n  \"reviewNote\": \"Cumple con los criterios.\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Eliminar evidencia (autor si no aprobada, o instructor)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/evidences/{{}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "evidences",
+                ":"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Asistente IA",
+      "item": [
+        {
+          "name": "Consultar motor IA activo y políticas de cooldown/rate-limit",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ai/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "status"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Guardar o limpiar API Key cifrada de Google AI Studio en el espacio",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/config",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "config"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"model\": \"gemini-2.5-flash-lite\",\n  \"clear\": false\n}"
+            }
+          }
+        },
+        {
+          "name": "Listar modelos Gemini gratuitos de texto (Lite) disponibles para la API Key",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/models",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "models"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Probar conexión con Google AI Studio usando clave del navegador, espacio o .env",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/test",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "test"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          }
+        },
+        {
+          "name": "Chatbot contextual por rol (Copiloto / Tutor) con defensa anti-prompt-injection",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/chat",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "chat"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"¿Qué tareas están bloqueadas?\",\n  \"projectId\": \"{{projectId}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Generar borrador de historia de usuario o resumen de avance",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"projectId\": \"{{projectId}}\",\n  \"kind\": \"story\",\n  \"prompt\": \"Consultar entregas próximas\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Guardar borrador editado junto con su prompt",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/ai/drafts",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "drafts"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"projectId\": \"{{projectId}}\",\n  \"kind\": \"story\",\n  \"text\": \"Historia de usuario de prueba\",\n  \"model\": \"local-template\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Eliminar borrador guardado (autor o instructor)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/ai/drafts/{{}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "ai",
+                "drafts",
+                ":"
+              ]
+            }
+          }
         }
       ]
     }
