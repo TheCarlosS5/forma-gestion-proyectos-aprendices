@@ -7,6 +7,7 @@ import {
   UserCog, UserRoundPlus, UsersRound, X,
 } from 'lucide-react';
 import { api } from './api.js';
+import { useCooldown } from './useCooldown.js';
 import './modules.css';
 
 const STATUSES = [
@@ -66,12 +67,23 @@ function searchable(value) {
   return String(value || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
+const PREVIEWABLE_IMAGE_MIMES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif']);
+const BLOCKED_UPLOAD_EXTENSIONS = /\.(exe|bat|cmd|ps1|sh|msi|dll|vbs|com|scr|pif|hta)$/i;
+
 function isPreviewable(item) {
   const mime = String(item.mimeType || '').toLowerCase();
-  if (mime.startsWith('image/') && mime !== 'image/svg+xml') return 'image';
+  if (PREVIEWABLE_IMAGE_MIMES.has(mime)) return 'image';
   if (mime === 'application/pdf') return 'pdf';
-  if (mime.startsWith('text/') || mime === 'application/json' || /\.(txt|md|sql|json|csv|js|jsx|ts|tsx|css|html|yml|yaml|xml|log)$/i.test(item.fileName || '')) return 'text';
+  if (mime.startsWith('text/') || mime === 'application/json' || /\.(txt|md|sql|json|csv|js|jsx|ts|tsx|css|html|yml|yaml|xml|env|log)$/i.test(item.fileName || '')) return 'text';
   return null;
+}
+
+function formatBytes(bytes) {
+  const num = Number(bytes);
+  if (!Number.isFinite(num) || num <= 0) return '';
+  if (num < 1024) return `${num} B`;
+  if (num < 1024 * 1024) return `${(num / 1024).toFixed(1)} KB`;
+  return `${(num / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 function Button({ icon: Icon, variant = 'outline', children, className = '', type = 'button', ...props }) {
@@ -135,6 +147,7 @@ function FormDialog({ title, icon: Icon, description, submitLabel = 'Guardar cam
 
   async function submit(event) {
     event.preventDefault();
+    if (busy) return;
     setBusy(true);
     setError('');
     try {
@@ -183,6 +196,7 @@ function ConfirmDialog({ title, description, confirmLabel = 'Eliminar', close, o
   }, []);
 
   async function handleConfirm() {
+    if (busy) return;
     setBusy(true);
     setError('');
     try {
@@ -229,10 +243,10 @@ function ProjectForm({ project, teams, close, onSubmit }) {
       ficha: form.get('ficha') || '',
       sprint: form.get('sprint') || 'Sprint 1',
     })}>
-    <Field label="Nombre del proyecto">{id => <input id={id} name="name" defaultValue={project?.name} maxLength={100} required />}</Field>
-    <Field label="Objetivo del proyecto">{id => <textarea id={id} name="description" defaultValue={project?.description} rows={3} maxLength={2000} required />}</Field>
+    <Field label="Nombre del proyecto">{id => <input id={id} name="name" defaultValue={project?.name} maxLength={130} required />}</Field>
+    <Field label="Objetivo del proyecto">{id => <textarea id={id} name="description" defaultValue={project?.description} rows={3} maxLength={2500} />}</Field>
     <div className="mod-field-row">
-      <Field label="Categoría">{id => <input id={id} name="category" defaultValue={project?.category} maxLength={70} placeholder="Ej. Gestión empresarial" />}</Field>
+      <Field label="Categoría">{id => <input id={id} name="category" defaultValue={project?.category} maxLength={80} placeholder="Ej. Gestión empresarial" />}</Field>
       <Field label="Fecha límite">{id => <input id={id} name="dueDate" type="date" defaultValue={dateValue(project?.dueDate)} />}</Field>
     </div>
     <div className="mod-field-row">
@@ -351,10 +365,11 @@ function ProjectList(props) {
 }
 
 function ProjectDetail(props) {
-  const { projectId, data, navigate, user } = props;
+  const { projectId, data, navigate, user, notify } = props;
   const [tab, setTab] = useState('tasks');
   const [editing, setEditing] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [statusBusy, setStatusBusy] = useState(false);
   const project = data.projects?.find(item => item.id === projectId);
 
   if (!project) return <section className="mod-page">
@@ -377,8 +392,18 @@ function ProjectDetail(props) {
     </Heading>
     <div className="mod-project-overview mod-card">
       {isInstructor ? (
-        <select className="mod-inline-select" aria-label="Estado del proyecto" value={project.status}
-          onChange={e => commit(props, `/projects/${project.id}`, { method: 'PATCH', body: { status: e.target.value } }, 'Estado del proyecto actualizado')}>
+        <select className="mod-inline-select" aria-label="Estado del proyecto" value={project.status} disabled={statusBusy}
+          onChange={async e => {
+            if (statusBusy) return;
+            setStatusBusy(true);
+            try {
+              await commit(props, `/projects/${project.id}`, { method: 'PATCH', body: { status: e.target.value } }, 'Estado del proyecto actualizado');
+            } catch (failure) {
+              notify?.(failure.message || 'No se pudo actualizar el estado del proyecto.', 'error');
+            } finally {
+              setStatusBusy(false);
+            }
+          }}>
           {Object.entries(PROJECT_STATUSES).map(([value, [statusLabel]]) => <option key={value} value={value}>{statusLabel}</option>)}
         </select>
       ) : <Badge tone={tone} dot>{label}</Badge>}
@@ -452,13 +477,13 @@ function TeamForm({ team, users, close, onSubmit }) {
       members: members.map(member => ({ ...member, responsibility: form.get(`responsibility-${member.userId}`) || '' })),
     })}>
     <div className="mod-field-row">
-      <Field label="Nombre del equipo">{fieldId => <input id={fieldId} name="name" defaultValue={team?.name} maxLength={100} required />}</Field>
+      <Field label="Nombre del equipo">{fieldId => <input id={fieldId} name="name" defaultValue={team?.name} maxLength={120} required />}</Field>
       <Field label="Color">{fieldId => <select id={fieldId} name="color" defaultValue={team?.color || 'violet'}>
         <option value="violet">Violeta</option><option value="green">Verde</option><option value="blue">Azul</option>
         <option value="orange">Naranja</option><option value="rose">Rosa</option>
       </select>}</Field>
     </div>
-    <Field label="Descripción">{fieldId => <textarea id={fieldId} name="description" defaultValue={team?.description} maxLength={1000} rows={2} />}</Field>
+    <Field label="Descripción">{fieldId => <textarea id={fieldId} name="description" defaultValue={team?.description} maxLength={1500} rows={2} />}</Field>
     <div className="mod-field">
       <label htmlFor={id}>Integrantes</label>
       <div className="mod-member-add">
@@ -484,13 +509,13 @@ function TeamForm({ team, users, close, onSubmit }) {
 function AccountForm({ close, onSubmit }) {
   return <FormDialog icon={UserRoundPlus} title="Crear cuenta" description="Crea el acceso de una persona para añadirla a un equipo."
     submitLabel="Crear cuenta" close={close} onSubmit={form => onSubmit(Object.fromEntries(form))}>
-    <Field label="Nombre completo">{id => <input id={id} name="name" autoComplete="off" maxLength={100} required />}</Field>
-    <Field label="Correo electrónico">{id => <input id={id} name="email" type="email" autoComplete="off" maxLength={200} required />}</Field>
+    <Field label="Nombre completo">{id => <input id={id} name="name" autoComplete="off" maxLength={120} required />}</Field>
+    <Field label="Correo electrónico">{id => <input id={id} name="email" type="email" autoComplete="off" maxLength={254} required />}</Field>
     <Field label="Rol">{id => <select id={id} name="role" defaultValue="learner">
       <option value="learner">Aprendiz</option><option value="instructor">Instructor</option>
     </select>}</Field>
     <Field label="Contraseña (mínimo 12 caracteres)">{id => <input id={id} name="password" type="password"
-      autoComplete="new-password" minLength={12} maxLength={200} required />}</Field>
+      autoComplete="new-password" minLength={12} maxLength={256} required />}</Field>
   </FormDialog>;
 }
 
@@ -638,6 +663,8 @@ function TaskForm({ task, projects, users, teams, comments = [], initialProject,
   const [projectId, setProjectId] = useState(task?.projectId || initialProject || '');
   const [commentBody, setCommentBody] = useState('');
   const [commentBusy, setCommentBusy] = useState(false);
+  const [commentError, setCommentError] = useState('');
+  const [deleteBusy, setDeleteBusy] = useState(false);
   const [confirmDel, setConfirmDel] = useState(false);
   const project = projects.find(item => item.id === projectId);
   const team = teams.find(item => item.id === project?.teamId);
@@ -647,18 +674,38 @@ function TaskForm({ task, projects, users, teams, comments = [], initialProject,
   async function submitComment() {
     if (!commentBody.trim() || commentBusy || !onAddComment) return;
     setCommentBusy(true);
+    setCommentError('');
     try {
       await onAddComment(task.id, commentBody.trim());
       setCommentBody('');
+    } catch (failure) {
+      setCommentError(failure.message || 'No se pudo publicar el comentario.');
     } finally {
       setCommentBusy(false);
+    }
+  }
+
+  async function confirmDeleteTask() {
+    if (deleteBusy || !onDelete) return;
+    setDeleteBusy(true);
+    setCommentError('');
+    try {
+      await onDelete(task);
+      close();
+    } catch (failure) {
+      setCommentError(failure.message || 'No se pudo eliminar la tarea.');
+      setConfirmDel(false);
+    } finally {
+      setDeleteBusy(false);
     }
   }
 
   return <FormDialog icon={ListTodo} title={task ? 'Editar tarea' : 'Nueva tarea'}
     submitLabel={task ? 'Guardar cambios' : 'Crear tarea'} close={close}
     extraFooter={task && onDelete && (confirmDel
-      ? <Button variant="outline" className="mod-button--danger-text" onClick={() => onDelete(task).then(close)}>Confirmar eliminación</Button>
+      ? <Button variant="outline" className="mod-button--danger-text" disabled={deleteBusy} onClick={confirmDeleteTask}>
+          {deleteBusy ? 'Eliminando…' : 'Confirmar eliminación'}
+        </Button>
       : <Button variant="text" icon={Trash2} onClick={() => setConfirmDel(true)}>Eliminar</Button>)}
     onSubmit={form => {
       const details = {
@@ -681,6 +728,7 @@ function TaskForm({ task, projects, users, teams, comments = [], initialProject,
             ))}
           </ul>
         )}
+        {commentError && <p className="mod-error" role="alert">{commentError}</p>}
         <div className="mod-comment-compose">
           <input type="text" placeholder="Escribe un avance o comentario…" value={commentBody}
             onChange={e => setCommentBody(e.target.value)} maxLength={2000}
@@ -693,8 +741,8 @@ function TaskForm({ task, projects, users, teams, comments = [], initialProject,
       <option value="" disabled>Selecciona un proyecto</option>
       {projects.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select>}</Field>}
-    <Field label="Título">{id => <input id={id} name="title" defaultValue={task?.title} maxLength={140} required />}</Field>
-    <Field label="Descripción">{id => <textarea id={id} name="description" defaultValue={task?.description} rows={3} maxLength={4000} />}</Field>
+    <Field label="Título">{id => <input id={id} name="title" defaultValue={task?.title} maxLength={180} required />}</Field>
+    <Field label="Descripción">{id => <textarea id={id} name="description" defaultValue={task?.description} rows={3} maxLength={8000} />}</Field>
     <div className="mod-field-row">
       <Field label="Estado">{id => <select id={id} name="status" defaultValue={task?.status || 'pending'}>
         {STATUSES.map(status => <option key={status.value} value={status.value}>{status.label}</option>)}
@@ -710,7 +758,7 @@ function TaskForm({ task, projects, users, teams, comments = [], initialProject,
       </select>}</Field>
       <Field label="Fecha límite">{id => <input id={id} name="dueDate" type="date" defaultValue={dateValue(task?.dueDate)} />}</Field>
     </div>
-    <Field label="Bloqueo (opcional)">{id => <input id={id} name="blockedReason" defaultValue={task?.blockedReason} maxLength={500} placeholder="Describe qué impide avanzar" />}</Field>
+    <Field label="Bloqueo (opcional)">{id => <input id={id} name="blockedReason" defaultValue={task?.blockedReason} maxLength={600} placeholder="Describe qué impide avanzar" />}</Field>
   </FormDialog>;
 }
 
@@ -756,13 +804,13 @@ function TaskMenu({ task, update, edit, remove, busy }) {
 }
 
 export function Tasks(props) {
-  const { data, projectId, embedded, navigate } = props;
+  const { data, projectId, embedded, navigate, status: initialStatus } = props;
   const { tasks = [], taskComments = [], projects = [], users = [], teams = [] } = data;
   const [selectedProject, setSelectedProject] = useState('');
   const [priorityFilter, setPriorityFilter] = useState('');
   const [assigneeFilter, setAssigneeFilter] = useState('');
   const [blockedOnly, setBlockedOnly] = useState(false);
-  const [statusFilter, setStatusFilter] = useState('pending');
+  const [statusFilter, setStatusFilter] = useState(() => STATUSES.some(s => s.value === initialStatus) ? initialStatus : 'pending');
   const [query, setQuery] = useState('');
   const [editing, setEditing] = useState(null);
   const [deleting, setDeleting] = useState(null);
@@ -773,6 +821,11 @@ export function Tasks(props) {
   const filter = projectId || selectedProject;
   const today = toDateInput(new Date());
 
+  const activeTeam = filter ? teams.find(t => t.id === projects.find(p => p.id === filter)?.teamId) : null;
+  const assignableUsers = activeTeam
+    ? users.filter(u => activeTeam.members?.some(m => m.userId === u.id))
+    : users;
+
   const filtered = tasks.filter(task =>
     (!filter || task.projectId === filter)
     && (!priorityFilter || task.priority === priorityFilter)
@@ -780,6 +833,7 @@ export function Tasks(props) {
     && (!blockedOnly || Boolean(task.blockedReason))
     && searchable(`${task.title} ${task.description}`).includes(searchable(query))
   );
+  const hasActiveFilters = Boolean(selectedProject || priorityFilter || assigneeFilter || blockedOnly || query.trim());
   const canCreate = Boolean(projects.length);
 
   async function moveTask(taskId, status) {
@@ -815,13 +869,20 @@ export function Tasks(props) {
       <select className="mod-control" aria-label="Filtrar por responsable" value={assigneeFilter} onChange={event => setAssigneeFilter(event.target.value)}>
         <option value="">Todos los responsables</option>
         <option value="unassigned">Sin asignar</option>
-        {users.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+        {assignableUsers.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
       </select>
       <div className="mod-chips">
         <button type="button" aria-pressed={blockedOnly} onClick={() => setBlockedOnly(v => !v)}>
           <CircleAlert size={15} /> Bloqueadas
         </button>
       </div>
+      {hasActiveFilters && <Button variant="text" onClick={() => {
+        setSelectedProject('');
+        setPriorityFilter('');
+        setAssigneeFilter('');
+        setBlockedOnly(false);
+        setQuery('');
+      }}>Limpiar filtros</Button>}
       <select className="mod-control mod-status-filter" aria-label="Columna del tablero" value={statusFilter} onChange={event => setStatusFilter(event.target.value)}>
         {STATUSES.map(status => <option key={status.value} value={status.value}>{status.label}</option>)}
       </select>
@@ -911,8 +972,8 @@ function DeliverableForm({ deliverable, projects, initialProject, close, onSubmi
       <option value="" disabled>Selecciona un proyecto</option>
       {projects.map(project => <option value={project.id} key={project.id}>{project.name}</option>)}
     </select>}</Field>}
-    <Field label="Nombre del entregable">{id => <input id={id} name="title" defaultValue={deliverable?.title} maxLength={140} required />}</Field>
-    <Field label="Descripción">{id => <textarea id={id} name="description" defaultValue={deliverable?.description} rows={3} maxLength={2000} />}</Field>
+    <Field label="Nombre del entregable">{id => <input id={id} name="title" defaultValue={deliverable?.title} maxLength={160} required />}</Field>
+    <Field label="Descripción">{id => <textarea id={id} name="description" defaultValue={deliverable?.description} rows={3} maxLength={3000} />}</Field>
     <Field label="Fecha límite">{id => <input id={id} name="dueDate" type="date" defaultValue={dateValue(deliverable?.dueDate)} />}</Field>
   </FormDialog>;
 }
@@ -924,8 +985,16 @@ function EvidenceForm({ projects, deliverables, initialProject, initialDeliverab
   const [fileName, setFileName] = useState('');
   return <FormDialog icon={UploadCloud} title="Subir evidencia" description="Adjunta el material de un entregable para que pueda revisarse."
     submitLabel="Enviar evidencia" close={close} onSubmit={form => {
-      const payload = source === 'file' ? form : Object.fromEntries(form);
-      return onSubmit(payload);
+      if (source === 'file') {
+        const file = form.get('file');
+        if (!file || !(file instanceof File) || file.size === 0) throw new Error('Selecciona un archivo válido que no esté vacío.');
+        if (file.size > 10 * 1024 * 1024) throw new Error('El archivo supera el límite permitido de 10 MB.');
+        if (BLOCKED_UPLOAD_EXTENSIONS.test(file.name)) throw new Error('Tipo de archivo ejecutable no permitido por seguridad.');
+        return onSubmit(form);
+      }
+      const rawUrl = String(form.get('url') || '').trim();
+      if (!rawUrl.startsWith('https://')) throw new Error('El enlace debe comenzar por https://');
+      return onSubmit(Object.fromEntries(form));
     }}>
     <Field label="Proyecto">{id => <select id={id} name="projectId" value={projectId} onChange={event => {
       setProjectId(event.target.value);
@@ -939,8 +1008,8 @@ function EvidenceForm({ projects, deliverables, initialProject, initialDeliverab
       <option value="" disabled>Selecciona un entregable</option>
       {deliverables.filter(item => item.projectId === projectId).map(item => <option value={item.id} key={item.id}>{item.title}</option>)}
     </select>}</Field>
-    <Field label="Título">{id => <input id={id} name="title" maxLength={140} required />}</Field>
-    <Field label="Descripción">{id => <textarea id={id} name="description" rows={2} maxLength={2000} />}</Field>
+    <Field label="Título">{id => <input id={id} name="title" maxLength={160} required />}</Field>
+    <Field label="Descripción">{id => <textarea id={id} name="description" rows={2} maxLength={3000} />}</Field>
     <fieldset className="mod-source">
       <legend>Tipo de evidencia</legend>
       <div className="mod-source-options">
@@ -953,7 +1022,7 @@ function EvidenceForm({ projects, deliverables, initialProject, initialDeliverab
       <strong>{fileName || 'Selecciona un archivo'}</strong>
       <span>Documentos, imágenes u otros archivos de hasta 10 MB</span>
       <input name="file" aria-label="Seleccionar archivo" type="file" required onChange={event => setFileName(event.target.files?.[0]?.name || '')} />
-    </label> : <Field label="Enlace de GitHub">{id => <input id={id} name="url" type="url" placeholder="https://github.com/…" required />}</Field>}
+    </label> : <Field label="Enlace de GitHub">{id => <input id={id} name="url" type="url" maxLength={2000} placeholder="https://github.com/…" required />}</Field>}
   </FormDialog>;
 }
 
@@ -965,7 +1034,7 @@ function ReviewForm({ item, close, onSubmit }) {
       <option value="approved">Aprobar</option><option value="changes_requested">Solicitar cambios</option>
     </select>}</Field>
     <Field label={choice === 'changes_requested' ? 'Observaciones requeridas' : 'Observaciones (opcional)'}>
-      {id => <textarea id={id} name="reviewNote" rows={4} maxLength={2000} defaultValue={item.reviewNote} required={choice === 'changes_requested'} />}
+      {id => <textarea id={id} name="reviewNote" rows={4} maxLength={3000} defaultValue={item.reviewNote} required={choice === 'changes_requested'} />}
     </Field>
   </FormDialog>;
 }
@@ -976,7 +1045,7 @@ function PreviewDialog({ item, close }) {
   const mode = isPreviewable(item);
   const [text, setText] = useState('');
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(mode === 'text');
+  const [loading, setLoading] = useState(mode !== null);
   const src = `/api/evidences/${item.id}/file?inline=1`;
 
   useEffect(() => {
@@ -1005,12 +1074,30 @@ function PreviewDialog({ item, close }) {
         <IconTile icon={Eye} tone="blue" />
         <button className="mod-icon-button mod-dialog-close" type="button" onClick={close} aria-label="Cerrar"><X size={20} /></button>
         <h2 id={titleId}>{item.title}</h2>
-        <p>{item.fileName}</p>
+        <p>{[item.fileName, formatBytes(item.fileSize)].filter(Boolean).join(' · ')}</p>
       </header>
       <div className="mod-preview-box">
-        {mode === 'image' && <img src={src} alt={item.title} className="mod-preview-image" />}
-        {mode === 'pdf' && <iframe src={src} title={item.title} className="mod-preview-pdf" />}
-        {mode === 'text' && (loading ? <p className="mod-meta">Cargando contenido…</p> : error ? <p className="mod-error">{error}</p> : <pre className="mod-preview-code">{text}</pre>)}
+        {mode === 'image' && (
+          <>
+            {loading && <p className="mod-meta">Cargando imagen…</p>}
+            {error ? <p className="mod-error" role="alert">{error}</p> : (
+              <img src={src} alt={item.title} className="mod-preview-image"
+                onLoad={() => setLoading(false)}
+                onError={() => { setLoading(false); setError('No se pudo cargar la imagen.'); }} />
+            )}
+          </>
+        )}
+        {mode === 'pdf' && (
+          <>
+            {loading && <p className="mod-meta">Cargando documento PDF…</p>}
+            {error ? <p className="mod-error" role="alert">{error}</p> : (
+              <iframe src={src} title={item.title} className="mod-preview-pdf"
+                onLoad={() => setLoading(false)}
+                onError={() => { setLoading(false); setError('No se pudo mostrar el PDF en línea.'); }} />
+            )}
+          </>
+        )}
+        {mode === 'text' && (loading ? <p className="mod-meta">Cargando contenido…</p> : error ? <p className="mod-error" role="alert">{error}</p> : <pre className="mod-preview-code">{text}</pre>)}
       </div>
       <footer>
         <a className="mod-button mod-button--outline" href={`/api/evidences/${item.id}/file`}><ArrowDownToLine size={16} />Descargar</a>
@@ -1032,7 +1119,7 @@ function EvidenceItem({ item, user, users, reviews, canReview, openReview, openP
     <IconTile icon={Icon} tone={item.url ? 'blue' : 'purple'} />
     <div className="mod-evidence-info">
       <h3>{item.title}</h3>
-      {(author || item.createdAt) && <span>{[author, formatDate(item.createdAt), item.fileName].filter(Boolean).join(' · ')}</span>}
+      {(author || item.createdAt) && <span>{[author, formatDate(item.createdAt), item.fileName, formatBytes(item.fileSize)].filter(Boolean).join(' · ')}</span>}
       {item.description && <p>{item.description}</p>}
       {item.reviewNote && <p className="mod-review-note"><strong>Observaciones</strong> {item.reviewNote}</p>}
       {reviews.length > 0 && <details className="mod-review-history" onToggle={event => setHistoryOpen(event.currentTarget.open)}>
@@ -1160,7 +1247,7 @@ function AssistantTaskForm({ draft, projectId, close, onSubmit }) {
 }
 
 export function Assistant(props) {
-  const { data, user, projectId, navigate, notify } = props;
+  const { data, user, projectId, intent, navigate, notify } = props;
   const { projects = EMPTY_ITEMS, aiDrafts = EMPTY_ITEMS, tasks = EMPTY_ITEMS, deliverables = EMPTY_ITEMS, aiStatus } = data;
   const [activeProject, setActiveProject] = useState(projectId || projects[0]?.id || '');
   const [kind, setKind] = useState('story');
@@ -1175,21 +1262,34 @@ export function Assistant(props) {
   const [model, setModel] = useState('');
   const [busy, setBusy] = useState('');
   const [error, setError] = useState('');
+  const [configError, setConfigError] = useState('');
   const [showTaskForm, setShowTaskForm] = useState(false);
+  const [deletingDraft, setDeletingDraft] = useState(null);
+  const [confirmClearKey, setConfirmClearKey] = useState(false);
+  const cooldown = useCooldown();
 
   // Google AI Studio free API key state (browser or workspace-wide)
-  const [showAiConfig, setShowAiConfig] = useState(false);
+  const [showAiConfig, setShowAiConfig] = useState(() => intent === 'config');
   const [browserKey, setBrowserKey] = useState(() => localStorage.getItem('forma_gemini_key') || '');
   const [keyInput, setKeyInput] = useState(() => localStorage.getItem('forma_gemini_key') || '');
   const [discoveredModels, setDiscoveredModels] = useState(EMPTY_ITEMS);
-  const [selectedModel, setSelectedModel] = useState(() => localStorage.getItem('forma_gemini_model') || aiStatus?.model || 'gemini-3.5-flash-lite');
+  const [selectedModel, setSelectedModel] = useState(() => {
+    const stored = localStorage.getItem('forma_gemini_model');
+    if (stored && stored !== 'local-template') return stored;
+    if (aiStatus?.model && aiStatus.model !== 'local-template') return aiStatus.model;
+    return 'gemini-2.5-flash-lite';
+  });
   const [configFeedback, setConfigFeedback] = useState('');
+
+  useEffect(() => {
+    if (intent === 'config') setShowAiConfig(true);
+  }, [intent]);
 
   const source = projectId || activeProject || projects[0]?.id || '';
   const saved = aiDrafts.filter(item => item.projectId === source && item.kind === kind);
   const availableModels = discoveredModels.length
     ? discoveredModels
-    : (aiStatus?.models?.length ? aiStatus.models : ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash-lite']);
+    : (aiStatus?.models?.length ? aiStatus.models : ['gemini-2.5-flash-lite', 'gemini-2.0-flash-lite']);
   const activeEngineLabel = browserKey
     ? `Google AI Studio (este navegador) · ${selectedModel}`
     : aiStatus?.configured
@@ -1212,14 +1312,15 @@ export function Assistant(props) {
 
   function saveBrowserKey() {
     const trimmed = keyInput.trim();
-    if (!trimmed) {
-      setError('Ingresa una API Key de Google AI Studio (aistudio.google.com).');
+    if (trimmed.length < 15) {
+      setConfigError('Ingresa una API Key válida de Google AI Studio (mínimo 15 caracteres).');
       return;
     }
     localStorage.setItem('forma_gemini_key', trimmed);
     localStorage.setItem('forma_gemini_model', selectedModel);
+    window.dispatchEvent(new Event('forma-ai-key-change'));
     setBrowserKey(trimmed);
-    setError('');
+    setConfigError('');
     setConfigFeedback(`Clave guardada en este navegador (${selectedModel}).`);
     notify?.('Google AI Studio activado en este navegador');
   }
@@ -1227,24 +1328,32 @@ export function Assistant(props) {
   function clearBrowserKey() {
     localStorage.removeItem('forma_gemini_key');
     localStorage.removeItem('forma_gemini_model');
+    window.dispatchEvent(new Event('forma-ai-key-change'));
     setBrowserKey('');
     setKeyInput('');
+    setConfigError('');
     setConfigFeedback('Se quitó la clave del navegador.');
     notify?.('Clave del navegador eliminada');
   }
 
   async function saveWorkspaceKey() {
+    if (busy) return;
+    const trimmed = keyInput.trim();
+    if (trimmed && trimmed.length < 15) {
+      setConfigError('La API Key de Google AI Studio debe tener al menos 15 caracteres.');
+      return;
+    }
     setBusy('config');
-    setError('');
+    setConfigError('');
     setConfigFeedback('');
     try {
       await commit(props, '/ai/config', {
         method: 'POST',
-        body: { apiKey: keyInput.trim(), model: selectedModel },
+        body: { apiKey: trimmed, model: selectedModel },
       }, 'Google AI Studio guardado en PostgreSQL para el espacio');
       setConfigFeedback(`Configuración guardada en el espacio (${selectedModel}).`);
     } catch (failure) {
-      setError(failure.message || 'No se pudo guardar la configuración.');
+      setConfigError(failure.message || 'No se pudo guardar la configuración.');
     } finally {
       setBusy('');
     }
@@ -1252,28 +1361,34 @@ export function Assistant(props) {
 
   async function clearWorkspaceKey() {
     setBusy('config');
-    setError('');
+    setConfigError('');
     setConfigFeedback('');
     try {
       await commit(props, '/ai/config', { method: 'POST', body: { clear: true } }, 'Se restauró el modo de plantilla local');
       clearBrowserKey();
       setConfigFeedback('Espacio restaurado a plantilla local.');
     } catch (failure) {
-      setError(failure.message || 'No se pudo limpiar la configuración.');
+      setConfigError(failure.message || 'No se pudo limpiar la configuración.');
     } finally {
       setBusy('');
     }
   }
 
   async function testConnection() {
+    if (busy || cooldown.active) return;
+    const trimmed = keyInput.trim();
+    if (trimmed && trimmed.length < 15) {
+      setConfigError('La API Key debe tener al menos 15 caracteres.');
+      return;
+    }
     setBusy('test');
-    setError('');
+    setConfigError('');
     setConfigFeedback('');
     try {
       const result = await api('/ai/test', {
         method: 'POST',
-        headers: keyInput.trim() ? undefined : aiHeaders(),
-        body: { apiKey: keyInput.trim(), model: selectedModel },
+        headers: trimmed ? undefined : aiHeaders(),
+        body: { apiKey: trimmed, model: selectedModel },
       });
       if (Array.isArray(result.models) && result.models.length) {
         setDiscoveredModels(result.models);
@@ -1281,11 +1396,14 @@ export function Assistant(props) {
       if (result.model) {
         setSelectedModel(result.model);
         localStorage.setItem('forma_gemini_model', result.model);
+        window.dispatchEvent(new Event('forma-ai-key-change'));
       }
       setConfigFeedback(`Conexión exitosa con ${result.model} (${result.latencyMs} ms). Solo modelos de texto gratuitos.`);
       notify?.('Conexión verificada con Google AI Studio');
+      cooldown.start(2);
     } catch (failure) {
-      setError(failure.message || 'No se pudo conectar con Google AI Studio.');
+      if (failure.status === 429 && failure.retryAfter) cooldown.start(failure.retryAfter);
+      setConfigError(failure.message || 'No se pudo conectar con Google AI Studio.');
     } finally {
       setBusy('');
     }
@@ -1293,6 +1411,14 @@ export function Assistant(props) {
 
   async function generate(event) {
     event.preventDefault();
+    if (busy || cooldown.active) return;
+    if (kind === 'summary') {
+      const days = (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000;
+      if (!Number.isFinite(days) || days < 0 || days > 365) {
+        setError('Selecciona un periodo válido de hasta 366 días.');
+        return;
+      }
+    }
     setBusy('generate');
     setError('');
     try {
@@ -1304,7 +1430,10 @@ export function Assistant(props) {
       setDraft(result.text);
       setModel(result.model || '');
       notify?.('Borrador generado');
+      const cdSec = Number(aiStatus?.rateLimits?.cooldownSeconds);
+      if (cdSec > 0) cooldown.start(cdSec);
     } catch (failure) {
+      if (failure.status === 429 && failure.retryAfter) cooldown.start(failure.retryAfter);
       setError(failure.message || 'No se pudo generar el borrador.');
     } finally {
       setBusy('');
@@ -1312,6 +1441,7 @@ export function Assistant(props) {
   }
 
   async function save() {
+    if (busy) return;
     setBusy('save');
     setError('');
     try {
@@ -1340,8 +1470,13 @@ export function Assistant(props) {
 
   async function copyDraft() {
     if (!draft) return;
-    await navigator.clipboard?.writeText(draft);
-    notify?.('Texto copiado al portapapeles');
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Portapapeles no disponible en este navegador.');
+      await navigator.clipboard.writeText(draft);
+      notify?.('Texto copiado al portapapeles');
+    } catch {
+      notify?.('No se pudo copiar automáticamente; selecciona el texto manualmente.', 'error');
+    }
   }
 
   return <section className="mod-page">
@@ -1382,18 +1517,19 @@ export function Assistant(props) {
             )}</Field>
           </div>
           {configFeedback && <span className="mod-success-pill"><Check size={15} />{configFeedback}</span>}
+          {configError && <p className="mod-error" role="alert"><CircleAlert size={16} />{configError}</p>}
           <div className="mod-ai-config-actions">
-            <Button icon={Sparkles} onClick={testConnection} disabled={Boolean(busy)}>
-              {busy === 'test' ? 'Probando…' : 'Probar conexión'}
+            <Button icon={Sparkles} onClick={testConnection} disabled={Boolean(busy) || cooldown.active}>
+              {busy === 'test' ? 'Probando…' : cooldown.active ? `Espera ${cooldown.remaining}s` : 'Probar conexión'}
             </Button>
             <Button variant="filled" onClick={saveBrowserKey} disabled={Boolean(busy)}>Usar en este navegador</Button>
             {user?.role === 'instructor' && (
-              <Button onClick={saveWorkspaceKey} disabled={Boolean(busy) || (!keyInput.trim() && !aiStatus?.configured)}>
+              <Button onClick={saveWorkspaceKey} disabled={Boolean(busy) || (!keyInput.trim() && aiStatus?.source !== 'workspace')}>
                 {busy === 'config' ? 'Guardando…' : 'Guardar para todo el espacio'}
               </Button>
             )}
             {(browserKey || (user?.role === 'instructor' && aiStatus?.source === 'workspace')) && (
-              <Button variant="text" onClick={() => user?.role === 'instructor' && aiStatus?.source === 'workspace' ? clearWorkspaceKey() : clearBrowserKey()} disabled={Boolean(busy)}>
+              <Button variant="text" onClick={() => user?.role === 'instructor' && aiStatus?.source === 'workspace' ? setConfirmClearKey(true) : clearBrowserKey()} disabled={Boolean(busy)}>
                 Usar plantilla local
               </Button>
             )}
@@ -1422,7 +1558,9 @@ export function Assistant(props) {
               <Field label="Desde">{id => <input id={id} type="date" value={from} max={to || undefined} onChange={event => setFrom(event.target.value)} required />}</Field>
               <Field label="Hasta">{id => <input id={id} type="date" value={to} min={from || undefined} onChange={event => setTo(event.target.value)} required />}</Field>
             </div>}
-          <Button type="submit" variant="filled" icon={Sparkles} disabled={Boolean(busy)}>{busy === 'generate' ? 'Generando…' : 'Generar borrador'}</Button>
+          <Button type="submit" variant="filled" icon={Sparkles} disabled={Boolean(busy) || cooldown.active}>
+            {busy === 'generate' ? 'Generando…' : cooldown.active ? `Disponible en ${cooldown.remaining}s` : 'Generar borrador'}
+          </Button>
         </form>
         <section className="mod-card mod-assistant-result" aria-label="Borrador generado">
           <div className="mod-card-title"><IconTile icon={FileText} tone="blue" /><div><h2>Borrador</h2><p>Revisa el contenido y edítalo antes de guardarlo.</p></div></div>
@@ -1454,7 +1592,7 @@ export function Assistant(props) {
               <ArrowUpRight size={16} />
             </button>
             {(user?.role === 'instructor' || item.authorId === user?.id) && (
-              <button type="button" className="mod-icon-button" aria-label="Eliminar borrador" disabled={Boolean(busy)} onClick={() => removeDraft(item)}>
+              <button type="button" className="mod-icon-button" aria-label="Eliminar borrador" disabled={Boolean(busy)} onClick={() => setDeletingDraft(item)}>
                 <Trash2 size={15} />
               </button>
             )}
@@ -1464,5 +1602,14 @@ export function Assistant(props) {
     </>}
     {showTaskForm && <AssistantTaskForm draft={draft} projectId={source} close={() => setShowTaskForm(false)}
       onSubmit={body => commit(props, '/tasks', { method: 'POST', body }, 'Historia convertida en tarea')} />}
+    {deletingDraft && <ConfirmDialog title="Eliminar borrador"
+      description="Se eliminará este borrador guardado de la base de datos."
+      close={() => setDeletingDraft(null)}
+      onConfirm={() => removeDraft(deletingDraft)} />}
+    {confirmClearKey && <ConfirmDialog title="Restaurar plantilla local"
+      description="Se eliminará la API Key compartida de Google AI Studio guardada en el espacio."
+      confirmLabel="Restaurar"
+      close={() => setConfirmClearKey(false)}
+      onConfirm={clearWorkspaceKey} />}
   </section>;
 }

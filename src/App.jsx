@@ -4,8 +4,9 @@ import gsap from 'gsap'
 import { useGSAP } from '@gsap/react'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/manrope'
-import { api } from './api.js'
+import { api, onUnauthorized } from './api.js'
 import { Projects, Teams, Tasks, Evidence, Assistant } from './modules.jsx'
+import { useCooldown } from './useCooldown.js'
 import './app.css'
 
 gsap.registerPlugin(useGSAP)
@@ -33,9 +34,15 @@ function Logo() {
   return <div className="brand-mark" aria-hidden="true"><i /><i /><i /><i /></div>
 }
 
-function routeHref(route, projectId, intent) {
+function routeHref(route, projectId, params) {
   const path = route === 'inicio' ? '/' : `/${route}`
-  return `#${path}${projectId ? `/${encodeURIComponent(projectId)}` : ''}${intent ? `?${new URLSearchParams({ intent })}` : ''}`
+  const search = typeof params === 'string'
+    ? new URLSearchParams({ intent: params })
+    : params && typeof params === 'object'
+      ? new URLSearchParams(Object.entries(params).filter(([, v]) => v))
+      : null
+  const qs = search?.toString()
+  return `#${path}${projectId ? `/${encodeURIComponent(projectId)}` : ''}${qs ? `?${qs}` : ''}`
 }
 
 function readRoute() {
@@ -48,7 +55,8 @@ function readRoute() {
   } catch {
     decodedProject = null
   }
-  return { route, projectId: decodedProject, intent: new URLSearchParams(query).get('intent') }
+  const params = new URLSearchParams(query)
+  return { route, projectId: decodedProject, intent: params.get('intent'), status: params.get('status') }
 }
 
 function asDate(value) {
@@ -76,10 +84,11 @@ function toneFor(color = '', icon = '') {
 }
 
 const projectIcons = {
-  eco: 'eco', sprout: 'eco', leaf: 'eco', school: 'school', book: 'school',
+  eco: 'eco', sprout: 'eco', leaf: 'eco', school: 'school', book: 'school', education: 'school',
   storefront: 'storefront', store: 'storefront', shopping_bag: 'shopping_bag',
-  code: 'code', terminal: 'terminal', design_services: 'design_services',
-  insights: 'insights', public: 'public', rocket_launch: 'rocket_launch',
+  code: 'code', terminal: 'terminal', design_services: 'design_services', palette: 'design_services',
+  insights: 'insights', public: 'public', globe: 'public', rocket: 'rocket_launch', rocket_launch: 'rocket_launch',
+  devices: 'devices', storage: 'storage', groups: 'group', users: 'group', lightbulb: 'lightbulb',
 }
 
 function ProjectMark({ project }) {
@@ -103,13 +112,13 @@ function Metrics({ projects, tasks, nextDeliveries }) {
   const active = projects.filter((project) => project.status === 'active').length
   const metrics = [
     { label: 'Proyectos activos', value: active, icon: 'folder_open', tone: 'purple', route: 'proyectos', note: `${projects.length} en total` },
-    { label: 'Tareas completadas', value: completed, icon: 'task_alt', tone: 'green', route: 'tareas', note: `de ${totalTasks} tareas` },
-    { label: 'Tareas en revisión', value: pendingReview, icon: 'pending_actions', tone: 'orange', route: 'tareas', note: 'Por validar' },
+    { label: 'Tareas completadas', value: completed, icon: 'task_alt', tone: 'green', route: 'tareas', params: { status: 'completed' }, note: `de ${totalTasks} tareas` },
+    { label: 'Tareas en revisión', value: pendingReview, icon: 'pending_actions', tone: 'orange', route: 'tareas', params: { status: 'review' }, note: 'Por validar' },
     { label: 'Próximas entregas', value: nextDeliveries.length, icon: 'event_upcoming', tone: 'cyan', route: 'evidencias', note: 'Desde hoy' },
   ]
 
   return <section className="metric-grid" aria-label="Indicadores del espacio de trabajo">
-    {metrics.map((metric) => <a className="metric-card gsap-card" href={routeHref(metric.route)} key={metric.label}>
+    {metrics.map((metric) => <a className="metric-card gsap-card" href={routeHref(metric.route, null, metric.params)} key={metric.label}>
       <div className="metric-top"><span className={`feature-icon tone-${metric.tone}`}><Icon name={metric.icon} /></span><Icon name="north_east" className="metric-arrow" /></div>
       <span className="metric-label">{metric.label}</span>
       <div className="metric-bottom"><strong>{metric.value}</strong><span>{metric.note}</span></div>
@@ -236,7 +245,7 @@ function ActivityOverview({ activity, projects, users }) {
       <div><h2 id="activity-title">Actividad reciente</h2><p>Actualizaciones registradas en la base de datos</p></div>
       <div className="activity-controls">
         <div className="activity-pills" role="group" aria-label="Filtrar actividad">
-          {[['all', 'Todo'], ['task', 'Tareas'], ['evidence', 'Evidencias'], ['review', 'Revisiones']].map(([key, label]) => (
+          {[['all', 'Todo'], ['task', 'Tareas'], ['evidence', 'Evidencias'], ['review', 'Revisiones'], ['project', 'Proyectos'], ['deliverable', 'Entregables']].map(([key, label]) => (
             <button key={key} type="button" className="pill-filter" aria-pressed={kindFilter === key} onClick={() => setKindFilter(key)}>{label}</button>
           ))}
         </div>
@@ -330,12 +339,20 @@ function Dashboard({ data, user }) {
 function Login({ demo, onLogin }) {
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState(false)
+  const cooldown = useCooldown()
   async function submit(email, password) {
+    if (busy || cooldown.active) return
+    const trimmedEmail = String(email || '').trim()
+    if (!trimmedEmail || !String(password || '').trim()) {
+      setNotice('Ingresa tu correo electrónico y contraseña.')
+      return
+    }
     setBusy(true)
     setNotice('')
     try {
-      await onLogin(email, password)
+      await onLogin(trimmedEmail, password)
     } catch (error) {
+      if (error.status === 429 && error.retryAfter) cooldown.start(error.retryAfter)
       setNotice(error.message)
     } finally {
       setBusy(false)
@@ -352,14 +369,16 @@ function Login({ demo, onLogin }) {
         const form = new FormData(event.currentTarget)
         void submit(form.get('email'), form.get('password'))
       }}>
-        <label>Correo electrónico<input type="email" name="email" autoComplete="username" required /></label>
-        <label>Contraseña<input type="password" name="password" autoComplete="current-password" required /></label>
-        {notice && <p className="app-error" role="alert">{notice}</p>}
-        <button className="btn btn-primary" disabled={busy}>{busy ? 'Ingresando…' : 'Ingresar'}</button>
+        <label>Correo electrónico<input type="email" name="email" autoComplete="username" maxLength={254} required /></label>
+        <label>Contraseña<input type="password" name="password" autoComplete="current-password" maxLength={256} required /></label>
+        {notice && <p className="app-error" role="alert">{notice}{cooldown.active ? ` (${cooldown.remaining}s)` : ''}</p>}
+        <button className="btn btn-primary" disabled={busy || cooldown.active}>
+          {busy ? 'Ingresando…' : cooldown.active ? `Espera ${cooldown.remaining}s` : 'Ingresar'}
+        </button>
       </form>
       {demo && <div className="login-demo"><span>Explorar la demostración</span>
-        <button className="btn btn-outline" type="button" disabled={busy} onClick={() => submit(demoEmail('instructor'), demoPassword)}>Instructor</button>
-        <button className="btn btn-outline" type="button" disabled={busy} onClick={() => submit(demoEmail('learner'), demoPassword)}>Aprendiz</button>
+        <button className="btn btn-outline" type="button" disabled={busy || cooldown.active} onClick={() => submit(demoEmail('instructor'), demoPassword)}>Instructor</button>
+        <button className="btn btn-outline" type="button" disabled={busy || cooldown.active} onClick={() => submit(demoEmail('learner'), demoPassword)}>Aprendiz</button>
       </div>}
     </main>
   </div>
@@ -455,17 +474,43 @@ function welcomeChatMessage(user) {
   }
 }
 
-function RoleChatbot({ open, user, projectId, aiStatus, onClose, onOpenSettings }) {
+function RoleChatbot({ open, user, projectId, projectName, aiStatus, onClose, onOpenSettings }) {
   const [messages, setMessages] = useState(() => [welcomeChatMessage(user)])
   const [input, setInput] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  const [failedPrompt, setFailedPrompt] = useState('')
+  const [browserConfig, setBrowserConfig] = useState(() => ({
+    key: localStorage.getItem('forma_gemini_key') || '',
+    model: localStorage.getItem('forma_gemini_model') || '',
+  }))
+  const cooldown = useCooldown()
+  const abortRef = useRef(null)
   const listRef = useRef(null)
   const inputRef = useRef(null)
 
   useEffect(() => {
+    const syncKey = () => {
+      setBrowserConfig({
+        key: localStorage.getItem('forma_gemini_key') || '',
+        model: localStorage.getItem('forma_gemini_model') || '',
+      })
+    }
+    window.addEventListener('storage', syncKey)
+    window.addEventListener('forma-ai-key-change', syncKey)
+    return () => {
+      window.removeEventListener('storage', syncKey)
+      window.removeEventListener('forma-ai-key-change', syncKey)
+    }
+  }, [])
+
+  useEffect(() => {
+    abortRef.current?.abort()
     setMessages([welcomeChatMessage(user)])
+    setInput('')
     setError('')
+    setFailedPrompt('')
+    cooldown.reset()
   }, [user.id, user.role])
 
   useEffect(() => {
@@ -481,28 +526,34 @@ function RoleChatbot({ open, user, projectId, aiStatus, onClose, onOpenSettings 
   }, [messages, busy])
 
   const suggestions = user.role === 'instructor' ? INSTRUCTOR_SUGGESTIONS : LEARNER_SUGGESTIONS
-  const browserKey = localStorage.getItem('forma_gemini_key') || ''
-  const browserModel = localStorage.getItem('forma_gemini_model') || ''
+  const browserKey = browserConfig.key
+  const browserModel = browserConfig.model
   const engineLabel = browserKey
-    ? `Google AI Studio (${browserModel || 'gemini-3.5-flash-lite'})`
+    ? `Google AI Studio (${browserModel || 'gemini-2.5-flash-lite'})`
     : aiStatus?.configured
       ? `${aiStatus.provider === 'gemini' ? 'Google AI Studio' : 'IA'} (${aiStatus.model})`
       : 'Asistente local por rol'
 
   async function sendText(rawText) {
     const text = rawText.trim()
-    if (!text || busy) return
+    if (!text || busy || cooldown.active) return
     const userMsg = { id: `u-${Date.now()}`, role: 'user', text }
     const history = messages.filter(m => m.id !== 'welcome').slice(-8).map(m => ({ role: m.role, text: m.text }))
+
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
 
     setMessages(prev => [...prev, userMsg])
     setInput('')
     setBusy(true)
     setError('')
+    setFailedPrompt('')
 
     try {
       const result = await api('/ai/chat', {
         method: 'POST',
+        signal: controller.signal,
         headers: browserKey ? { 'x-gemini-api-key': browserKey } : undefined,
         body: {
           message: text,
@@ -512,10 +563,16 @@ function RoleChatbot({ open, user, projectId, aiStatus, onClose, onOpenSettings 
         },
       })
       setMessages(prev => [...prev, { id: `a-${Date.now()}`, role: 'assistant', text: result.reply, model: result.model }])
+      const cdSec = Number(aiStatus?.rateLimits?.cooldownSeconds)
+      if (cdSec > 0) cooldown.start(cdSec)
     } catch (failure) {
+      if (failure.name === 'AbortError') return
+      setMessages(prev => prev.filter(m => m.id !== userMsg.id))
+      setFailedPrompt(text)
+      if (failure.status === 429 && failure.retryAfter) cooldown.start(failure.retryAfter)
       setError(failure.message || 'No se pudo obtener respuesta del chatbot.')
     } finally {
-      setBusy(false)
+      if (abortRef.current === controller) setBusy(false)
     }
   }
 
@@ -526,12 +583,12 @@ function RoleChatbot({ open, user, projectId, aiStatus, onClose, onOpenSettings 
           <span className="chat-role-icon" data-role={user.role}><Bot size={18} aria-hidden="true" /></span>
           <div>
             <h2>{user.role === 'instructor' ? 'Copiloto Instructor' : 'Tutor Aprendiz'}</h2>
-            <small>{user.role === 'instructor' ? 'Vista global de fichas y equipos' : 'Ámbito limitado a tus proyectos'}</small>
+            <small>{projectName ? `Ámbito: ${projectName}` : user.role === 'instructor' ? 'Vista global de fichas y equipos' : 'Ámbito limitado a tus proyectos'}</small>
           </div>
         </div>
         <div className="chat-header-actions">
           <button type="button" className="icon-button" title="Reiniciar conversación" aria-label="Reiniciar conversación"
-            onClick={() => { setMessages([welcomeChatMessage(user)]); setError(''); }}>
+            onClick={() => { setMessages([welcomeChatMessage(user)]); setError(''); setFailedPrompt(''); }}>
             <RotateCcw size={16} aria-hidden="true" />
           </button>
           <button type="button" className="icon-button" title="Cerrar chatbot" aria-label="Cerrar chatbot" onClick={onClose}>
@@ -545,7 +602,7 @@ function RoleChatbot({ open, user, projectId, aiStatus, onClose, onOpenSettings 
         <button type="button" className="chat-config-link" onClick={onOpenSettings}>API Key</button>
       </div>
 
-      <div className="chat-messages" ref={listRef}>
+      <div className="chat-messages" ref={listRef} role="log" aria-live="polite">
         {messages.map(msg => (
           <div key={msg.id} className={`chat-bubble chat-bubble--${msg.role}`}>
             <p>{msg.text}</p>
@@ -555,12 +612,19 @@ function RoleChatbot({ open, user, projectId, aiStatus, onClose, onOpenSettings 
           </div>
         ))}
         {busy && <div className="chat-bubble chat-bubble--assistant chat-bubble--typing">Consultando contexto del rol…</div>}
-        {error && <p className="app-error chat-error" role="alert">{error}</p>}
+        {error && (
+          <div className="app-error chat-error" role="alert">
+            <span>{error}{cooldown.active ? ` (${cooldown.remaining}s)` : ''}</span>
+            {failedPrompt && !cooldown.active && (
+              <button type="button" className="chat-config-link" onClick={() => void sendText(failedPrompt)}>Reintentar</button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="chat-suggestions" aria-label="Preguntas sugeridas según tu rol">
         {suggestions.map(item => (
-          <button key={item} type="button" className="chat-chip" disabled={busy} onClick={() => void sendText(item)}>
+          <button key={item} type="button" className="chat-chip" disabled={busy || cooldown.active} onClick={() => void sendText(item)}>
             {item}
           </button>
         ))}
@@ -572,13 +636,16 @@ function RoleChatbot({ open, user, projectId, aiStatus, onClose, onOpenSettings 
           type="text"
           value={input}
           onChange={e => setInput(e.target.value)}
-          placeholder={user.role === 'instructor' ? 'Pregunta sobre revisiones, bloqueos o equipos…' : 'Pregunta sobre tus tareas, entregas o Scrum…'}
+          placeholder={cooldown.active
+            ? `Disponible en ${cooldown.remaining}s…`
+            : user.role === 'instructor' ? 'Pregunta sobre revisiones, bloqueos o equipos…' : 'Pregunta sobre tus tareas, entregas o Scrum…'}
           aria-label="Mensaje para el chatbot"
           maxLength={1500}
           disabled={busy}
         />
-        <button type="submit" className="btn btn-primary chat-send" disabled={busy || !input.trim()} aria-label="Enviar mensaje">
-          <Send size={16} aria-hidden="true" />
+        <button type="submit" className="btn btn-primary chat-send" disabled={busy || cooldown.active || !input.trim()}
+          aria-label={cooldown.active ? `Disponible en ${cooldown.remaining} segundos` : 'Enviar mensaje'}>
+          {cooldown.active ? <span>{cooldown.remaining}s</span> : <Send size={16} aria-hidden="true" />}
         </button>
       </form>
     </aside>
@@ -639,34 +706,58 @@ export default function App() {
   const [data, setData] = useState(null)
   const [error, setError] = useState('')
   const [menuOpen, setMenuOpen] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [notice, setNotice] = useState(null)
   const [syncing, setSyncing] = useState(false)
   const [chatOpen, setChatOpen] = useState(false)
   const [theme, setTheme] = useState(() => localStorage.getItem('forma_theme') === 'light' ? 'light' : 'dark')
   const menuButton = useRef(null)
   const searchDialog = useRef(null)
   const main = useRef(null)
+  const lastRefreshAt = useRef(0)
+  const refreshAbortRef = useRef(null)
+
+  const notify = useCallback((message, tone = 'info') => {
+    if (!message) {
+      setNotice(null)
+      return
+    }
+    setNotice(typeof message === 'string' ? { text: message, tone } : message)
+  }, [])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
     localStorage.setItem('forma_theme', theme)
+    const metaTheme = document.querySelector('meta[name="theme-color"]')
+    if (metaTheme) metaTheme.setAttribute('content', theme === 'light' ? '#f7f6fa' : '#14121b')
   }, [theme])
 
-  const navigate = useCallback((route, projectId, intent) => {
-    window.location.hash = routeHref(route, projectId, intent)
+  const navigate = useCallback((route, projectId, intentOrParams) => {
+    window.location.hash = routeHref(route, projectId, intentOrParams)
     setMenuOpen(false)
   }, [])
 
   const refresh = useCallback(async () => {
+    refreshAbortRef.current?.abort()
+    const controller = new AbortController()
+    refreshAbortRef.current = controller
     setSyncing(true)
     try {
-      const workspace = await api('/workspace')
+      const workspace = await api('/workspace', { signal: controller.signal })
       setData(workspace)
+      lastRefreshAt.current = Date.now()
       return workspace
     } finally {
-      setSyncing(false)
+      if (refreshAbortRef.current === controller) setSyncing(false)
     }
   }, [])
+
+  useEffect(() => {
+    return onUnauthorized(() => {
+      setSession(prev => ({ ...prev, user: null }))
+      setData(null)
+      notify('Tu sesión expiró. Inicia sesión nuevamente.', 'error')
+    })
+  }, [notify])
 
   const boot = useCallback(async () => {
     setError('')
@@ -693,7 +784,9 @@ export default function App() {
   useEffect(() => {
     if (!session?.user) return undefined
     const onFocus = () => {
-      if (document.visibilityState === 'visible') void refresh().catch(() => {})
+      if (document.visibilityState === 'visible' && Date.now() - lastRefreshAt.current > 1500) {
+        void refresh().catch(() => {})
+      }
     }
     window.addEventListener('focus', onFocus)
     document.addEventListener('visibilitychange', onFocus)
@@ -720,7 +813,7 @@ export default function App() {
 
   useEffect(() => {
     if (!notice) return undefined
-    const timeout = window.setTimeout(() => setNotice(''), 6000)
+    const timeout = window.setTimeout(() => setNotice(null), 6000)
     return () => window.clearTimeout(timeout)
   }, [notice])
 
@@ -742,7 +835,7 @@ export default function App() {
       setData(null)
       navigate('inicio')
     } catch (failure) {
-      setNotice(failure.message)
+      notify(failure.message, 'error')
     }
   }
 
@@ -751,6 +844,7 @@ export default function App() {
   if (!session.user) return <Login demo={session.demo} onLogin={login} />
 
   const Page = current.page
+  const activeProjectName = location.projectId ? data.projects.find(p => p.id === location.projectId)?.name || '' : ''
   return <div className={`app-shell ${chatOpen ? 'app-shell--chat-open' : ''}`}>
     <a className="skip-link" href="#main-content" onClick={(event) => { event.preventDefault(); main.current?.focus() }}>Ir al contenido</a>
     <SideNavigation current={current.id} menuOpen={menuOpen} dbInfo={data.dbInfo} onNavigate={() => setMenuOpen(false)} onClose={() => { setMenuOpen(false); menuButton.current?.focus() }} />
@@ -758,18 +852,23 @@ export default function App() {
       <TopBar current={current} user={session.user} demo={session.demo} syncing={syncing} theme={theme} chatOpen={chatOpen}
         onToggleChat={() => setChatOpen(v => !v)}
         onToggleTheme={() => setTheme(t => t === 'light' ? 'dark' : 'light')}
-        onRefresh={() => void refresh().then(() => setNotice('Datos actualizados desde PostgreSQL')).catch((f) => setNotice(f.message))}
+        onRefresh={() => void refresh().then(() => notify('Datos actualizados desde PostgreSQL')).catch((f) => notify(f.message, 'error'))}
         onOpenMenu={(event) => { menuButton.current = event.currentTarget; setMenuOpen(!menuOpen) }}
         onSearch={() => searchDialog.current.showModal()} onLogout={logout}
-        onSwitch={(role) => { void login(demoEmail(role), demoPassword).catch((failure) => setNotice(failure.message)) }} />
+        onSwitch={(role) => { void login(demoEmail(role), demoPassword).catch((failure) => notify(failure.message, 'error')) }} />
       <main className="app-main" id="main-content" tabIndex={-1} ref={main}>
-        {Page ? <Page key={`${location.route}-${location.projectId ?? ''}`} data={data} user={session.user} {...location} navigate={navigate} refresh={refresh} notify={setNotice} /> : <Dashboard data={data} user={session.user} />}
+        {Page ? <Page key={`${location.route}-${location.projectId ?? ''}`} data={data} user={session.user} {...location} navigate={navigate} refresh={refresh} notify={notify} /> : <Dashboard data={data} user={session.user} />}
       </main>
     </div>
-    <RoleChatbot open={chatOpen} user={session.user} projectId={location.projectId} aiStatus={data.aiStatus}
-      onClose={() => setChatOpen(false)} onOpenSettings={() => { setChatOpen(false); navigate('asistente'); }} />
+    <RoleChatbot open={chatOpen} user={session.user} projectId={location.projectId} projectName={activeProjectName} aiStatus={data.aiStatus}
+      onClose={() => setChatOpen(false)} onOpenSettings={() => { setChatOpen(false); navigate('asistente', location.projectId, 'config'); }} />
     <CompactNavigation current={current.id} />
     <SearchDialog data={data} onSelect={navigate} dialogRef={searchDialog} />
-    {notice && <div className="app-notice" role="status"><span>{notice}</span><button className="icon-button" type="button" aria-label="Cerrar aviso" onClick={() => setNotice('')}><Icon name="close" /></button></div>}
+    {notice && (
+      <div className={`app-notice ${notice.tone === 'error' ? 'app-notice--error' : ''}`} role={notice.tone === 'error' ? 'alert' : 'status'}>
+        <span>{notice.text}</span>
+        <button className="icon-button" type="button" aria-label="Cerrar aviso" onClick={() => setNotice(null)}><Icon name="close" /></button>
+      </div>
+    )}
   </div>
 }
