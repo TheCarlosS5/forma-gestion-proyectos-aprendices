@@ -6,7 +6,8 @@ export async function provision(db) {
     if (process.env.ADMIN_EMAIL && process.env.ADMIN_PASSWORD) {
       if (process.env.ADMIN_PASSWORD.length < 12) throw new Error('ADMIN_PASSWORD debe tener al menos 12 caracteres')
       const name = process.env.ADMIN_NAME || 'Instructor'
-      await tx.query(`INSERT INTO users VALUES ($1,$2,$3,'instructor',$4,'violet',$5)
+      await tx.query(`INSERT INTO users (id,name,email,role,initials,color,password_hash)
+        VALUES ($1,$2,$3,'instructor',$4,'violet',$5)
         ON CONFLICT (email) DO NOTHING`, [randomUUID(), name, process.env.ADMIN_EMAIL.trim().toLowerCase(),
         makeInitials(name), await passwordHash(process.env.ADMIN_PASSWORD)])
     }
@@ -19,7 +20,7 @@ export async function provision(db) {
     const ago = hours => new Date(today.getTime() - hours * 3_600_000)
 
     if (demoEnabled) {
-      const baseSeed = await tx.query("INSERT INTO app_metadata VALUES ('demo-v1') ON CONFLICT DO NOTHING RETURNING key")
+      const baseSeed = await tx.query("INSERT INTO app_metadata (key) VALUES ('demo-v1') ON CONFLICT DO NOTHING RETURNING key")
       if (baseSeed.rows.length) {
         const accounts = [
           ['demo-instructor', 'Valentina Ruiz', 'instructor@forma.demo', 'instructor', 'violet'],
@@ -31,7 +32,7 @@ export async function provision(db) {
         ]
         for (const [id, name, email, role, color] of accounts) {
           const password = id === 'demo-instructor' || id === 'demo-learner' ? demoPassword : randomUUID()
-          await tx.query('INSERT INTO users VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING',
+          await tx.query('INSERT INTO users (id,name,email,role,initials,color,password_hash) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (id) DO NOTHING',
             [id, name, email, role, makeInitials(name), color, await passwordHash(password)])
         }
 
@@ -44,9 +45,9 @@ export async function provision(db) {
             [['demo-sara', 'Coordinación'], ['demo-andres', 'Desarrollo'], ['demo-daniel', 'Comunicaciones']]],
         ]
         for (const [id, name, description, color, members] of teams) {
-          await tx.query('INSERT INTO teams VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING', [id, name, description, color])
+          await tx.query('INSERT INTO teams (id,name,description,color) VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING', [id, name, description, color])
           for (const [userId, responsibility] of members) {
-            await tx.query('INSERT INTO team_members VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [id, userId, responsibility])
+            await tx.query('INSERT INTO team_members (team_id,user_id,responsibility) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [id, userId, responsibility])
           }
         }
 
@@ -80,7 +81,7 @@ export async function provision(db) {
           ['deliverable-mercado', 'project-mercado', 'Investigación de usuarios', 'Presenta las conclusiones de las entrevistas.', date(8)],
         ]
         for (const row of deliverables) {
-          await tx.query('INSERT INTO deliverables VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING', row)
+          await tx.query('INSERT INTO deliverables (id,project_id,title,description,due_date) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING', row)
         }
         await tx.query(`INSERT INTO evidences
           (id,deliverable_id,title,description,file_name,mime_type,file_data,status,author_id)
@@ -97,14 +98,14 @@ export async function provision(db) {
           ['project-aula', 'demo-instructor', 'deliverable', 'Creó «Documento de arquitectura»', null, null, 28],
         ]
         for (const [projectId, userId, kind, message, taskId, nextStatus, hours] of log) {
-          await tx.query(`INSERT INTO activity VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+          await tx.query(`INSERT INTO activity (id,project_id,user_id,kind,message,task_id,next_status,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
             [randomUUID(), projectId, userId, kind, message, taskId, nextStatus, ago(hours)])
         }
       }
     }
 
     if (shouldSeedAdso) {
-      const adsoSeed = await tx.query("INSERT INTO app_metadata VALUES ('adso-v2') ON CONFLICT DO NOTHING RETURNING key")
+      const adsoSeed = await tx.query("INSERT INTO app_metadata (key) VALUES ('adso-v2') ON CONFLICT DO NOTHING RETURNING key")
       if (!adsoSeed.rows.length) return
 
       const adsoAccounts = [
@@ -117,22 +118,27 @@ export async function provision(db) {
       ]
       for (const [id, name, email, role, color] of adsoAccounts) {
         const pwd = demoEnabled ? demoPassword : randomUUID()
-        await tx.query('INSERT INTO users VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (email) DO NOTHING',
+        await tx.query('INSERT INTO users (id,name,email,role,initials,color,password_hash) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (email) DO NOTHING',
           [id, name, email, role, makeInitials(name), color, await passwordHash(pwd)])
       }
 
+      const agoraExtraMember = demoEnabled ? ['demo-learner', 'Pruebas y documentación'] : ['adso-apr-sebastian', 'Pruebas y documentación']
+      const innovaExtraMember = demoEnabled ? ['demo-lucia', 'Experiencia de usuario'] : ['adso-apr-camila', 'Experiencia de usuario']
+      const invTask5Assignee = demoEnabled ? 'demo-learner' : 'adso-apr-paula'
+      const qrTask3Assignee = demoEnabled ? 'demo-lucia' : 'adso-apr-laura'
+
       const adsoTeams = [
         ['team-adso-agora', 'Equipo Ágora · Ficha 2904112', 'Célula ADSO enfocada en gestión empresarial con Laravel, MySQL y React.', 'blue',
-          [['adso-apr-camila', 'Backend y API REST'], ['adso-apr-julian', 'Frontend e UI'], ['adso-apr-paula', 'Base de datos SQL'], ['demo-learner', 'Pruebas y documentación']]],
+          [['adso-apr-camila', 'Backend y API REST'], ['adso-apr-julian', 'Frontend e UI'], ['adso-apr-paula', 'Base de datos SQL'], agoraExtraMember]],
         ['team-adso-innova', 'Equipo Innova · Ficha 2904112', 'Equipo de desarrollo de soluciones educativas y control por QR.', 'violet',
-          [['adso-apr-sebastian', 'Arquitectura y móvil'], ['adso-apr-laura', 'Análisis y UML'], ['demo-lucia', 'Experiencia de usuario']]],
+          [['adso-apr-sebastian', 'Arquitectura y móvil'], ['adso-apr-laura', 'Análisis y UML'], innovaExtraMember]],
         ['team-adso-pulse', 'Equipo Pulse · Ficha 2904115', 'Célula de proyectos tecnológicos con FastAPI, PostgreSQL e IA.', 'green',
           [['adso-apr-camila', 'Integración IA y Python'], ['adso-apr-paula', 'Modelado PostgreSQL'], ['adso-apr-sebastian', 'QA y automatización'], ['adso-apr-laura', 'Documentación técnica']]],
       ]
       for (const [id, name, description, color, members] of adsoTeams) {
-        await tx.query('INSERT INTO teams VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING', [id, name, description, color])
+        await tx.query('INSERT INTO teams (id,name,description,color) VALUES ($1,$2,$3,$4) ON CONFLICT (id) DO NOTHING', [id, name, description, color])
         for (const [userId, responsibility] of members) {
-          await tx.query('INSERT INTO team_members VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [id, userId, responsibility])
+          await tx.query('INSERT INTO team_members (team_id,user_id,responsibility) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING', [id, userId, responsibility])
         }
       }
 
@@ -152,11 +158,11 @@ export async function provision(db) {
         ['task-inv-2', 'proj-adso-inventarios', 'Implementar CRUD de productos y proveedores', 'Controladores REST con validación de SKU único y paginación.', 'completed', 'high', 'adso-apr-camila', date(-3), ''],
         ['task-inv-3', 'proj-adso-inventarios', 'Construir registro de entradas y salidas con triggers', 'Actualizar stock automáticamente al confirmar movimientos de bodega.', 'review', 'high', 'adso-apr-camila', date(2), ''],
         ['task-inv-4', 'proj-adso-inventarios', 'Diseñar dashboard de alertas de stock mínimo', 'Mostrar tarjetas con productos por debajo del umbral configurado.', 'in_progress', 'medium', 'adso-apr-julian', date(4), ''],
-        ['task-inv-5', 'proj-adso-inventarios', 'Generar reporte de kardex exportable a CSV', 'Consultar movimientos filtrados por rango de fechas y categoría.', 'pending', 'medium', 'demo-learner', date(7), 'Falta definir formato de columnas requerido por contabilidad'],
+        ['task-inv-5', 'proj-adso-inventarios', 'Generar reporte de kardex exportable a CSV', 'Consultar movimientos filtrados por rango de fechas y categoría.', 'pending', 'medium', invTask5Assignee, date(7), 'Falta definir formato de columnas requerido por contabilidad'],
 
         ['task-qr-1', 'proj-adso-qr', 'Levantar historias de usuario del módulo de sesiones', 'Documentar roles de instructor y aprendiz con criterios de aceptación.', 'completed', 'medium', 'adso-apr-laura', date(-5), ''],
         ['task-qr-2', 'proj-adso-qr', 'Generar código QR dinámico con expiración de 5 minutos', 'Evitar suplantación mediante firma temporal en el payload del QR.', 'in_progress', 'high', 'adso-apr-sebastian', date(3), ''],
-        ['task-qr-3', 'proj-adso-qr', 'Diseñar pantalla de escaneo y confirmación inmediata', 'Probar contraste y lectura rápida en dispositivos de gama media.', 'review', 'medium', 'demo-lucia', date(5), ''],
+        ['task-qr-3', 'proj-adso-qr', 'Diseñar pantalla de escaneo y confirmación inmediata', 'Probar contraste y lectura rápida en dispositivos de gama media.', 'review', 'medium', qrTask3Assignee, date(5), ''],
         ['task-qr-4', 'proj-adso-qr', 'Ejecutar pruebas funcionales de asistencia duplicada', 'Verificar rechazo cuando un aprendiz escanea dos veces la misma sesión.', 'pending', 'high', 'adso-apr-sebastian', date(9), ''],
 
         ['task-doc-1', 'proj-adso-documental', 'Crear esquema PostgreSQL con índices de búsqueda', 'Tabla documents, categories y summaries con búsqueda por texto.', 'completed', 'high', 'adso-apr-paula', date(-4), ''],
@@ -192,7 +198,7 @@ export async function provision(db) {
         ['del-cit-s4', 'proj-adso-citas', 'Sprint 4 · Producto MVP y Sustentación', 'Aplicación desplegada, pruebas funcionales y acta de sustentación.', date(-2)],
       ]
       for (const row of adsoDeliverables) {
-        await tx.query('INSERT INTO deliverables VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING', row)
+        await tx.query('INSERT INTO deliverables (id,project_id,title,description,due_date) VALUES ($1,$2,$3,$4,$5) ON CONFLICT (id) DO NOTHING', row)
       }
 
       const sqlEvidence = `-- Modelo ER inicial: Sistema de Gestión de Inventarios (ADSO)\nCREATE TABLE categorias (\n  id SERIAL PRIMARY KEY,\n  nombre VARCHAR(80) NOT NULL UNIQUE\n);\nCREATE TABLE productos (\n  id SERIAL PRIMARY KEY,\n  sku VARCHAR(40) NOT NULL UNIQUE,\n  nombre VARCHAR(120) NOT NULL,\n  stock INT NOT NULL CHECK (stock >= 0),\n  categoria_id INT NOT NULL REFERENCES categorias(id)\n);\n`
@@ -228,7 +234,7 @@ export async function provision(db) {
         ['rev-cit-1', 'ev-cit-mvp', 'approved', 'Sustentación aprobada con modificación en vivo y pruebas funcionales completas.', 'adso-inst-carlos', 48],
       ]
       for (const [id, evId, status, note, reviewerId, hours] of reviews) {
-        await tx.query(`INSERT INTO evidence_reviews VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING`,
+        await tx.query(`INSERT INTO evidence_reviews (id,evidence_id,status,review_note,reviewer_id,created_at) VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (id) DO NOTHING`,
           [id, evId, status, note, reviewerId, ago(hours)])
       }
 
@@ -255,7 +261,7 @@ export async function provision(db) {
         ['proj-adso-citas', 'adso-inst-carlos', 'review', 'Aprobó «Repositorio Final MVP Citas Médicas»', null, null, 48],
       ]
       for (const [projectId, userId, kind, message, taskId, nextStatus, hours] of adsoLog) {
-        await tx.query(`INSERT INTO activity VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
+        await tx.query(`INSERT INTO activity (id,project_id,user_id,kind,message,task_id,next_status,created_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
           [randomUUID(), projectId, userId, kind, message, taskId, nextStatus, ago(hours)])
       }
     }

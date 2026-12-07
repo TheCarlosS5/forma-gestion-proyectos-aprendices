@@ -16,11 +16,11 @@ if (reset && !process.env.DATABASE_URL) {
 
 const db = await openDatabase()
 try {
+  await migrate(db)
   if (reset && process.env.DATABASE_URL) {
-    await db.exec(`TRUNCATE TABLE ai_drafts, activity, evidence_reviews, evidences, deliverables, task_comments, tasks, projects, team_members, teams, sessions, users, app_metadata CASCADE`)
+    await db.exec(`TRUNCATE TABLE ai_drafts, activity, evidence_reviews, evidences, deliverables, task_comments, tasks, projects, team_members, teams, sessions, users, app_metadata, app_settings CASCADE`)
     console.log('Tablas de PostgreSQL vaciadas para reinicializar.')
   }
-  await migrate(db)
   await provision(db)
 
   const info = await databaseInfo(db)

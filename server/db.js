@@ -3,6 +3,16 @@ import { PGlite } from '@electric-sql/pglite'
 import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 
+function maskConnectionString(connectionString) {
+  try {
+    const parsed = new URL(connectionString)
+    if (parsed.password) parsed.password = '***'
+    return parsed.href
+  } catch {
+    return 'postgresql://***'
+  }
+}
+
 export async function openDatabase() {
   const connectionString = process.env.DATABASE_URL
   if (connectionString) {
@@ -10,22 +20,28 @@ export async function openDatabase() {
     const pool = new pg.Pool({ connectionString })
     return {
       engine: 'postgresql',
-      location: connectionString.replace(/:\/\/([^:]+):([^@]+)@/, '://$1:***@'),
+      location: maskConnectionString(connectionString),
       query: (sql, params) => pool.query(sql, params),
       exec: sql => pool.query(sql),
       close: () => pool.end(),
       async transaction(work) {
         const client = await pool.connect()
+        let txError
         try {
           await client.query('BEGIN')
           const result = await work(client)
           await client.query('COMMIT')
           return result
         } catch (error) {
-          await client.query('ROLLBACK')
+          txError = error
+          try {
+            await client.query('ROLLBACK')
+          } catch {
+            // Preserve the original transaction error and release client as broken.
+          }
           throw error
         } finally {
-          client.release()
+          client.release(txError)
         }
       },
     }
