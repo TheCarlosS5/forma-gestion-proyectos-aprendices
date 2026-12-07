@@ -386,9 +386,15 @@ function Login({ demo, onLogin }) {
 
 function SideNavigation({ current, menuOpen, dbInfo, onNavigate, onClose }) {
   const dbLabel = dbInfo ? `${dbInfo.engine}` : 'PostgreSQL'
+  const navRef = useRef(null)
+  useEffect(() => {
+    if (menuOpen) navRef.current?.querySelector('a')?.focus()
+  }, [menuOpen])
   return <>
     {menuOpen && <button type="button" className="mobile-backdrop" aria-label="Cerrar navegación" onClick={onClose} />}
-    <aside className={`side-navigation ${menuOpen ? 'side-navigation-open' : ''}`} aria-label="Navegación principal">
+    <aside ref={navRef} className={`side-navigation ${menuOpen ? 'side-navigation-open' : ''}`}
+      role={menuOpen ? 'dialog' : undefined} aria-modal={menuOpen ? 'true' : undefined}
+      aria-label="Navegación principal">
       <a className="brand" href={routeHref('inicio')} onClick={onNavigate}><Logo /><span>Forma<small>Gestión de proyectos</small></span></a>
       <div className="navigation-group">
         <span className="navigation-caption">Espacio de trabajo</span>
@@ -806,10 +812,14 @@ export default function App() {
         setMenuOpen(false)
         menuButton.current?.focus()
       }
+      if (event.key === 'Escape' && chatOpen) {
+        setChatOpen(false)
+        document.querySelector('.chat-trigger')?.focus()
+      }
     }
     window.addEventListener('keydown', listener)
     return () => window.removeEventListener('keydown', listener)
-  }, [menuOpen])
+  }, [menuOpen, chatOpen])
 
   useEffect(() => {
     if (!notice) return undefined

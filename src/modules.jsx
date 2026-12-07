@@ -115,7 +115,7 @@ function Avatar({ person, index = 0 }) {
 
 function Empty({ icon: Icon = FolderOpen, title, description, action }) {
   return <div className="mod-empty">
-    <IconTile icon={Icon} /><h3>{title}</h3><p>{description}</p>{action}
+    <IconTile icon={Icon} /><h2>{title}</h2><p>{description}</p>{action}
   </div>;
 }
 
@@ -160,10 +160,12 @@ function FormDialog({ title, icon: Icon, description, submitLabel = 'Guardar cam
     }
   }
 
-  return <dialog className="mod-dialog" ref={dialogRef} aria-labelledby={titleId} onCancel={event => {
-    event.preventDefault();
-    if (!busy) close();
-  }}>
+  return <dialog className="mod-dialog" ref={dialogRef} aria-labelledby={titleId}
+    onClick={event => { if (event.target === dialogRef.current && !busy) close(); }}
+    onCancel={event => {
+      event.preventDefault();
+      if (!busy) close();
+    }}>
     <form onSubmit={submit} aria-describedby={error ? errorId : undefined}>
       <header>
         {Icon && <IconTile icon={Icon} />}
@@ -209,7 +211,9 @@ function ConfirmDialog({ title, description, confirmLabel = 'Eliminar', close, o
     }
   }
 
-  return <dialog className="mod-dialog mod-dialog--compact" ref={dialogRef} aria-labelledby={titleId} onCancel={e => { e.preventDefault(); if (!busy) close(); }}>
+  return <dialog className="mod-dialog mod-dialog--compact" ref={dialogRef} aria-labelledby={titleId}
+    onClick={e => { if (e.target === dialogRef.current && !busy) close(); }}
+    onCancel={e => { e.preventDefault(); if (!busy) close(); }}>
     <div className="mod-confirm">
       <header>
         <IconTile icon={Trash2} tone="rose" />
@@ -730,7 +734,7 @@ function TaskForm({ task, projects, users, teams, comments = [], initialProject,
         )}
         {commentError && <p className="mod-error" role="alert">{commentError}</p>}
         <div className="mod-comment-compose">
-          <input type="text" placeholder="Escribe un avance o comentario…" value={commentBody}
+          <input type="text" aria-label="Escribir un avance o comentario" placeholder="Escribe un avance o comentario…" value={commentBody}
             onChange={e => setCommentBody(e.target.value)} maxLength={2000}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void submitComment(); } }} />
           <Button icon={Send} onClick={submitComment} disabled={!commentBody.trim() || commentBusy}>Enviar</Button>

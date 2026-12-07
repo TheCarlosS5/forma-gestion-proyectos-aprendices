@@ -475,7 +475,7 @@
 .mod-task-badges { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
 .mod-comment-pill { display: inline-flex; align-items: center; gap: 3px; color: var(--mod-muted); margin-left: 6px; }
 .mod-popover-danger { color: var(--mod-rose) !important; }
-.mod-button--danger { background: var(--mod-rose) !important; color: #2a0a16 !important; }
+.mod-button--danger { background: var(--mod-rose) !important; color: var(--md-sys-color-on-error, #ffffff) !important; }
 .mod-button--danger-text { color: var(--mod-rose) !important; border-color: color-mix(in oklch, var(--mod-rose) 45%, transparent) !important; }
 .mod-dialog--compact { width: min(440px, calc(100vw - 24px)); }
 .mod-dialog--wide { width: min(760px, calc(100vw - 24px)); }
@@ -505,6 +505,9 @@
 .mod-context-pill { padding: 9px 12px; border-radius: 12px; background: var(--mod-surface); border: 1px solid var(--mod-border); font-size: .81rem; color: var(--mod-muted); }
 .mod-context-pill strong { color: var(--mod-accent); }
 
+@media (max-width: 1050px) and (min-width: 861px) {
+  .mod-board { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
 @media (max-width: 1010px) {
   .mod-board { gap: 8px; }
   .mod-column { padding: 8px; }
@@ -531,6 +534,8 @@
   .mod-icon-button { width: 44px; height: 44px; }
   .mod-deliverable > header { flex-wrap: wrap; }
   .mod-deliverable > header .mod-inline-actions { flex-basis: 100%; justify-content: flex-start; }
+  .mod-directory-row { grid-template-columns: auto minmax(0, 1fr); }
+  .mod-directory-row > :nth-child(n+3) { grid-column: 1 / -1; justify-self: start; }
 }
 @media (max-width: 420px) {
   .mod-field-row { grid-template-columns: minmax(0, 1fr); }
@@ -538,7 +543,7 @@
   .mod-deliverable > header .mod-button { margin-left: 0; }
   .mod-evidence-actions { flex-basis: 100%; }
   .mod-project-overview > strong { margin-left: 0; }
-  .mod-dialog form { padding: 16px; }
+  .mod-dialog form, .mod-confirm { padding: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .mod-page *, .mod-embedded * { transition-duration: 0s !important; }
