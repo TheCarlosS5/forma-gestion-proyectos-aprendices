@@ -32,11 +32,13 @@
 
   --md-sys-color-secondary: oklch(0.835 0.105 162);
   --md-sys-color-secondary-container: oklch(0.275 0.055 162);
+  --md-sys-color-on-secondary-container: oklch(0.92 0.045 162);
   --md-sys-color-tertiary: oklch(0.835 0.095 62);
   --md-sys-color-tertiary-container: oklch(0.29 0.055 52);
   --md-sys-color-info: oklch(0.83 0.085 215);
   --md-sys-color-info-container: oklch(0.275 0.048 215);
   --md-sys-color-error: oklch(0.805 0.118 8);
+  --md-sys-color-on-error: oklch(0.21 0.065 8);
   --md-sys-color-error-container: oklch(0.285 0.068 8);
 
   /* Semantic aliases for modules & components */
@@ -98,11 +100,13 @@ html[data-theme="light"] {
 
   --md-sys-color-secondary: oklch(0.45 0.118 162);
   --md-sys-color-secondary-container: oklch(0.91 0.055 162);
-  --md-sys-color-tertiary: oklch(0.52 0.132 55);
+  --md-sys-color-on-secondary-container: oklch(0.22 0.075 162);
+  --md-sys-color-tertiary: oklch(0.42 0.132 55);
   --md-sys-color-tertiary-container: oklch(0.92 0.055 58);
   --md-sys-color-info: oklch(0.48 0.105 215);
   --md-sys-color-info-container: oklch(0.91 0.045 215);
   --md-sys-color-error: oklch(0.51 0.165 12);
+  --md-sys-color-on-error: oklch(0.99 0.005 12);
   --md-sys-color-error-container: oklch(0.92 0.055 12);
   --overlay-shadow: 0 20px 56px oklch(0.25 0.03 286 / 0.16);
 }
@@ -112,7 +116,8 @@ body { margin: 0; min-width: 320px; background: var(--surface); color: var(--tex
 button, input, textarea, select { font: inherit; }
 a { color: inherit; }
 button { cursor: pointer; }
-button:disabled { cursor: wait; opacity: .64; }
+button:disabled { cursor: not-allowed; opacity: .64; }
+button[aria-busy="true"]:disabled { cursor: wait; }
 button, a, input, textarea, select, summary { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
 ::selection { color: var(--on-accent); background: var(--accent); }
@@ -687,6 +692,7 @@ html[data-theme="light"] .welcome-art { opacity: 0.24; }
 }
 .workspace-search::backdrop { background: oklch(0.06 0.02 286 / 0.68); }
 .search-input-row { display: flex; align-items: center; gap: 11px; padding: 12px 14px 12px 16px; border-bottom: 1px solid var(--stroke); }
+.search-input-row:focus-within { box-shadow: inset 0 0 0 2px var(--accent); }
 .search-input-row > .material-symbols-outlined { color: var(--accent); }
 .search-input-row input { color: var(--text); border: 0; background: transparent; padding: 6px 0; outline: none; width: 100%; font-size: 14px; }
 .search-input-row input::placeholder { color: var(--muted); }
@@ -727,6 +733,14 @@ html[data-theme="light"] .welcome-art { opacity: 0.24; }
   color: var(--text);
   font-size: 13px;
   animation: popIn 180ms var(--ease-out);
+}
+.app-notice--error {
+  border-color: var(--rose);
+  background: var(--md-sys-color-error-container);
+  color: var(--text);
+}
+@media (min-width: 1180px) {
+  .app-shell--chat-open .app-notice { right: 404px; }
 }
 
 /* Login Screen */
@@ -815,9 +829,13 @@ html[data-theme="light"] .welcome-art { opacity: 0.24; }
     background: oklch(0.06 0.02 286 / 0.68);
   }
   .top-actions { gap: 4px; flex-shrink: 0; }
-  .chat-trigger { min-height: 34px; padding: 0 9px; font-size: 11.5px; gap: 5px; }
-  .top-actions .icon-button { width: 34px; height: 34px; }
-  .search-trigger { min-width: 0; width: 34px; height: 34px; min-height: 34px; justify-content: center; padding: 0; }
+  .chat-trigger { min-height: 40px; padding: 0 10px; font-size: 11.5px; gap: 5px; }
+  .top-actions .icon-button { width: 40px; height: 40px; }
+  .search-trigger { min-width: 0; width: 40px; height: 40px; min-height: 40px; justify-content: center; padding: 0; }
+  .project-overview-row { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .project-overview-row .overview-progress { grid-column: 1 / -1; }
+  .chat-suggestions { flex-wrap: nowrap; overflow-x: auto; padding: 8px 12px; scrollbar-width: none; }
+  .chat-chip { flex-shrink: 0; white-space: nowrap; }
   .search-trigger > span:not(.material-symbols-outlined), .search-trigger kbd, .profile-label { display: none; }
   .profile-menu summary { padding-inline: 2px; gap: 2px; }
   .profile-menu summary .avatar { width: 30px; height: 30px; flex-basis: 30px; }
@@ -985,7 +1003,10 @@ html[data-theme="light"] .welcome-art { opacity: 0.24; }
 }
 .chat-config-link {
   flex-shrink: 0;
-  padding: 3px 10px;
+  display: inline-flex;
+  align-items: center;
+  min-height: 28px;
+  padding: 4px 11px;
   border: 1px solid var(--stroke);
   border-radius: var(--radius-full);
   background: var(--md-sys-color-surface-container);
@@ -1107,4 +1128,5 @@ html[data-theme="light"] .welcome-art { opacity: 0.24; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; transition-duration: .01ms !important; }
+  .is-syncing svg { animation: none !important; }
 }
