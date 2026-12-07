@@ -10,14 +10,8 @@ import { registerEvidenceRoutes } from './evidences.js'
 import { registerProjectRoutes } from './projects.js'
 import { loginAccountLimiter, loginIpLimiter, readLimiter, writeLimiter } from './rateLimit.js'
 import { makeInitials, provision } from './seed.js'
-import { bad, choice, field, HttpError, requireInstructor, requireUser } from './validation.js'
+import { bad, choice, colorField, emailField, field, HttpError, mergePatch, requireInstructor, requireJsonObject, requireUser } from './validation.js'
 import { workspace } from './workspace.js'
-
-function emailField(body) {
-  const email = field(body, 'email', 254, { required: true }).toLowerCase()
-  if (!/^\S+@[^\s@]+\.[^\s@]+$/.test(email)) bad('Introduce un correo electrónico válido.')
-  return email
-}
 
 function passwordField(body, min, { requireStrength = false } = {}) {
   const value = body.password
@@ -82,7 +76,7 @@ export async function startServer() {
 
   const api = express.Router()
   app.use('/api', api)
-  api.use(verifyOrigin, express.json({ limit: '64kb' }))
+  api.use(verifyOrigin, express.json({ limit: '64kb' }), requireJsonObject)
   api.use((req, res, next) => {
     res.set('Cache-Control', 'no-store')
     next()
@@ -148,7 +142,7 @@ export async function startServer() {
       VALUES ($1,$2,$3,$4,$5,$6,$7)
       ON CONFLICT (email) DO NOTHING RETURNING ${publicUserFields}`, [
       randomUUID(), name, emailField(input), choice(input, 'role', ['learner', 'instructor'], 'learner'),
-      makeInitials(name), field(input, 'color', 32, { fallback: 'violet' }),
+      makeInitials(name), colorField(input, 'color', 'violet'),
       await passwordHash(passwordField(input, 12, { requireStrength: true })),
     ])
     if (!row) throw new HttpError(409, 'Ya existe una cuenta con ese correo.')
@@ -159,10 +153,10 @@ export async function startServer() {
     const input = req.body || {}
     const current = await first(db, `SELECT ${publicUserFields} FROM users WHERE id = $1`, [req.params.id])
     if (!current) throw new HttpError(404, 'No se encontró esta cuenta.')
-    const merged = { ...publicRow(current), ...input }
+    const merged = mergePatch(publicRow(current), input)
     const name = field(merged, 'name', 120, { required: true })
     const role = choice(merged, 'role', ['learner', 'instructor'], current.role)
-    const color = field(merged, 'color', 32, { fallback: current.color })
+    const color = colorField(merged, 'color', current.color)
     if (req.params.id === req.user.id && role !== 'instructor') {
       bad('No puedes cambiar tu propio rol de instructor.')
     }

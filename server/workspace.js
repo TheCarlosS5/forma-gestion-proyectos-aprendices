@@ -11,7 +11,7 @@ const accessibleProjects = `($2::boolean OR EXISTS (
   SELECT 1 FROM team_members tm WHERE tm.team_id = p.team_id AND tm.user_id = $1
 ))`
 export const evidenceFields = `e.id,d.project_id,e.deliverable_id,e.title,e.description,e.url,e.file_name,
-  e.mime_type,e.status,e.author_id,e.created_at,e.review_note`
+  e.mime_type,octet_length(e.file_data)::int AS file_size,e.status,e.author_id,e.created_at,e.review_note`
 
 export async function requireProject(db, user, id, lock = false) {
   const project = await first(db, `SELECT p.* FROM projects p WHERE ${accessibleProjects} AND p.id = $3
@@ -41,6 +41,19 @@ export async function workspace(db, user) {
       SELECT 1 FROM evidences e JOIN deliverables d ON d.id = e.deliverable_id
       JOIN projects p ON p.id = d.project_id JOIN team_members mine ON mine.team_id = p.team_id
       WHERE mine.user_id = $1 AND e.author_id = u.id
+    ) OR EXISTS (
+      SELECT 1 FROM task_comments c JOIN tasks k ON k.id = c.task_id
+      JOIN projects p ON p.id = k.project_id JOIN team_members mine ON mine.team_id = p.team_id
+      WHERE mine.user_id = $1 AND c.author_id = u.id
+    ) OR EXISTS (
+      SELECT 1 FROM evidence_reviews r JOIN evidences e ON e.id = r.evidence_id
+      JOIN deliverables d ON d.id = e.deliverable_id JOIN projects p ON p.id = d.project_id
+      JOIN team_members mine ON mine.team_id = p.team_id
+      WHERE mine.user_id = $1 AND r.reviewer_id = u.id
+    ) OR EXISTS (
+      SELECT 1 FROM ai_drafts a JOIN projects p ON p.id = a.project_id
+      JOIN team_members mine ON mine.team_id = p.team_id
+      WHERE mine.user_id = $1 AND a.author_id = u.id
     ) ORDER BY name`,
     `SELECT k.* FROM tasks k JOIN projects p ON p.id = k.project_id WHERE ${accessibleProjects} ORDER BY k.created_at, k.id`,
     `SELECT c.*, k.project_id FROM task_comments c JOIN tasks k ON k.id = c.task_id

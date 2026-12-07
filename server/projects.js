@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { first, publicRow } from './db.js'
-import { HttpError, bad, choice, dateField, field, optionalId, requireInstructor } from './validation.js'
+import { HttpError, bad, choice, colorField, dateField, field, iconField, idField, mergePatch, optionalId, requireInstructor } from './validation.js'
 import { logActivity, requireProject } from './workspace.js'
 
 const statuses = ['pending', 'in_progress', 'review', 'completed']
@@ -41,8 +41,8 @@ function projectFields(input) {
   return [
     field(input, 'name', 130, { required: true }), field(input, 'description', 2500),
     field(input, 'category', 80, { fallback: 'Formación' }),
-    field(input, 'teamId', 80, { required: true }), dateField(input, 'dueDate'),
-    field(input, 'color', 32, { fallback: 'violet' }), field(input, 'icon', 45, { fallback: 'folder' }),
+    idField(input, 'teamId', { required: true }), dateField(input, 'dueDate'),
+    colorField(input, 'color', 'violet'), iconField(input, 'icon', 'folder'),
     choice(input, 'status', ['active', 'paused', 'completed'], 'active'),
     field(input, 'ficha', 40),
     field(input, 'sprint', 40, { fallback: 'Sprint 1' }),
@@ -64,7 +64,13 @@ async function validateAssignee(db, teamId, assigneeId) {
 }
 
 function forEditing(row, updates) {
-  return { ...publicRow(row), ...updates }
+  return mergePatch(publicRow(row), updates)
+}
+
+function assertProjectWritable(project, user) {
+  if (project.status === 'completed' && user.role !== 'instructor') {
+    throw new HttpError(409, 'Este proyecto está completado; solo un instructor puede modificar sus tareas.')
+  }
 }
 
 export function registerProjectRoutes(api, db) {
@@ -73,9 +79,9 @@ export function registerProjectRoutes(api, db) {
       const id = randomUUID()
       const input = req.body || {}
       const members = teamMembers(input.members ?? [])
-      const row = await first(tx, 'INSERT INTO teams VALUES ($1,$2,$3,$4) RETURNING *', [
+      const row = await first(tx, 'INSERT INTO teams (id, name, description, color) VALUES ($1,$2,$3,$4) RETURNING *', [
         id, field(input, 'name', 120, { required: true }), field(input, 'description', 1500),
-        field(input, 'color', 32, { fallback: 'violet' }),
+        colorField(input, 'color', 'violet'),
       ])
       await saveMembers(tx, id, members)
       return { ...publicRow(row), members }
@@ -86,10 +92,10 @@ export function registerProjectRoutes(api, db) {
   api.patch('/teams/:id', requireInstructor, async (req, res) => {
     const team = await db.transaction(async tx => {
       const current = await existingTeam(tx, req.params.id, 'FOR UPDATE')
-      const input = { ...current, ...(req.body || {}) }
+      const input = mergePatch(current, req.body || {})
       const row = await first(tx, 'UPDATE teams SET name=$2,description=$3,color=$4 WHERE id=$1 RETURNING *', [
         current.id, field(input, 'name', 120, { required: true }), field(input, 'description', 1500),
-        field(input, 'color', 32, { fallback: 'violet' }),
+        colorField(input, 'color', current.color || 'violet'),
       ])
       if (input.members !== undefined) {
         await saveMembers(tx, current.id, teamMembers(input.members))
@@ -151,11 +157,12 @@ export function registerProjectRoutes(api, db) {
 
   api.post('/tasks', async (req, res) => {
     const input = req.body || {}
+    const projectId = idField(input, 'projectId', { required: true })
     const fields = taskFields(input)
     const task = await db.transaction(async tx => {
-      const project = await requireProject(tx, req.user, input.projectId, true)
+      const project = await requireProject(tx, req.user, projectId, true)
+      assertProjectWritable(project, req.user)
       await existingTeam(tx, project.team_id, 'FOR SHARE')
-      await requireProject(tx, req.user, project.id)
       await validateAssignee(tx, project.team_id, fields[4])
       const row = await first(tx, `INSERT INTO tasks (id,project_id,title,description,status,priority,assignee_id,due_date,blocked_reason)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`, [randomUUID(), project.id, ...fields])
@@ -168,11 +175,12 @@ export function registerProjectRoutes(api, db) {
   api.patch('/tasks/:id', async (req, res) => {
     const task = await db.transaction(async tx => {
       const taskRef = await first(tx, 'SELECT project_id FROM tasks WHERE id = $1', [req.params.id])
-      if (!taskRef) throw new HttpError(404, 'No se encontró esta tarea.')
+      if (!taskRef) throw new HttpError(404, 'No se encontró este recurso.')
       const project = await requireProject(tx, req.user, taskRef.project_id, true)
+      assertProjectWritable(project, req.user)
       await existingTeam(tx, project.team_id, 'FOR SHARE')
-      await requireProject(tx, req.user, project.id)
       const previous = await first(tx, 'SELECT * FROM tasks WHERE id = $1 FOR UPDATE', [req.params.id])
+      if (!previous) throw new HttpError(404, 'No se encontró este recurso.')
       const fields = taskFields(forEditing(previous, req.body))
       await validateAssignee(tx, project.team_id, fields[4])
       const row = await first(tx, `UPDATE tasks SET title=$2,description=$3,status=$4,priority=$5,
@@ -187,9 +195,15 @@ export function registerProjectRoutes(api, db) {
 
   api.delete('/tasks/:id', async (req, res) => {
     await db.transaction(async tx => {
-      const task = await first(tx, 'SELECT id, project_id, title FROM tasks WHERE id = $1 FOR UPDATE', [req.params.id])
-      if (!task) throw new HttpError(404, 'No se encontró esta tarea.')
-      await requireProject(tx, req.user, task.project_id, true)
+      const taskRef = await first(tx, 'SELECT project_id FROM tasks WHERE id = $1', [req.params.id])
+      if (!taskRef) throw new HttpError(404, 'No se encontró este recurso.')
+      const project = await requireProject(tx, req.user, taskRef.project_id, true)
+      assertProjectWritable(project, req.user)
+      const task = await first(tx, 'SELECT id, project_id, title, assignee_id FROM tasks WHERE id = $1 FOR UPDATE', [req.params.id])
+      if (!task) throw new HttpError(404, 'No se encontró este recurso.')
+      if (req.user.role !== 'instructor' && task.assignee_id !== req.user.id) {
+        throw new HttpError(403, 'Solo un instructor o la persona responsable puede eliminar esta tarea.')
+      }
       await logActivity(tx, req.user, task.project_id, 'task', 'Eliminó la tarea «' + task.title + '»')
       await tx.query('DELETE FROM tasks WHERE id = $1', [task.id])
     })
@@ -201,8 +215,9 @@ export function registerProjectRoutes(api, db) {
     const body = field(input, 'body', 2000, { required: true })
     const comment = await db.transaction(async tx => {
       const task = await first(tx, 'SELECT id, project_id, title FROM tasks WHERE id = $1', [req.params.id])
-      if (!task) throw new HttpError(404, 'No se encontró esta tarea.')
-      await requireProject(tx, req.user, task.project_id, true)
+      if (!task) throw new HttpError(404, 'No se encontró este recurso.')
+      const project = await requireProject(tx, req.user, task.project_id, true)
+      assertProjectWritable(project, req.user)
       const row = await first(tx, `INSERT INTO task_comments (id,task_id,author_id,body)
         VALUES ($1,$2,$3,$4) RETURNING *`, [randomUUID(), task.id, req.user.id, body])
       await logActivity(tx, req.user, task.project_id, 'task', 'Comentó en «' + task.title + '»', task.id)
