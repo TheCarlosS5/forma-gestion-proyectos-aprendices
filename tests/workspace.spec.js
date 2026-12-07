@@ -43,6 +43,8 @@ test('creates a project and moves a task through the dashboard and Kanban', asyn
 });
 
 test('shows mobile navigation and keeps all screens including Kanban and Evidences within 390px', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#/proyectos/project-plantas');
   await expect(page.getByRole('heading', { name: 'Plantas en Casa' })).toBeVisible();
@@ -50,50 +52,78 @@ test('shows mobile navigation and keeps all screens including Kanban and Evidenc
   await expect(page.getByRole('region', { name: 'En revisión' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 
-  for (const hash of ['/', '/#/proyectos', '/#/tareas', '/#/equipos', '/#/evidencias', '/#/evidencias/proj-adso-inventarios', '/#/asistente']) {
+  const routeChecks = [
+    ['/', /Hola,/],
+    ['/#/proyectos', /^Proyectos$/],
+    ['/#/tareas', /^Tareas$/],
+    ['/#/equipos', /^Equipos$/],
+    ['/#/evidencias', /^Evidencias$/],
+    ['/#/evidencias/proj-adso-inventarios', /^Evidencias$/],
+    ['/#/asistente', /^Asistente IA$/],
+  ];
+  for (const [hash, headingPattern] of routeChecks) {
     await page.goto(hash);
-    await expect(page.locator('#main-content')).toBeVisible();
+    await expect(page.locator('#main-content h1').first()).toHaveText(headingPattern);
     const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(scrollWidth, `Horizontal overflow on ${hash}`).toBeLessThanOrEqual(390);
   }
+
+  // Directorio de cuentas sin desbordamiento en 390px
+  await page.goto('/#/equipos');
+  await page.getByRole('button', { name: /^Cuentas \(/ }).click();
+  const dirDialog = page.getByRole('dialog', { name: /Cuentas registradas/ });
+  await expect(dirDialog).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await dirDialog.getByRole('button', { name: 'Cerrar', exact: true }).first().click();
 
   await page.getByRole('button', { name: /Copiloto IA|Tutor IA/ }).click();
   const chatPanel = page.getByRole('complementary', { name: 'Chatbot por rol' });
   await expect(chatPanel).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await chatPanel.getByRole('button', { name: 'Cerrar chatbot' }).click();
+  await page.keyboard.press('Escape');
   await expect(chatPanel).toBeHidden();
+  expect(errors).toEqual([]);
 });
 
 test('onboards a learner and preserves the explicit signed-out state', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  const suffix = Date.now();
+  const learnerEmail = `sofia-${suffix}@forma.demo`;
+  const teamName = `Equipo pruebas ${suffix}`;
   await page.goto('/#/equipos');
   await page.getByRole('button', { name: 'Crear cuenta' }).click();
   const account = page.getByRole('dialog', { name: 'Crear cuenta' });
   await account.getByLabel('Nombre completo').fill('Sofía Pruebas');
-  await account.getByLabel('Correo electrónico').fill('sofia-pruebas@forma.demo');
+  await account.getByLabel('Correo electrónico').fill(learnerEmail);
   await account.getByLabel('Contraseña (mínimo 12 caracteres)').fill(demoPassword);
   await account.getByRole('button', { name: 'Crear cuenta' }).click();
   await expect(account).toBeHidden();
   await page.getByRole('button', { name: 'Nuevo equipo' }).click();
   const team = page.getByRole('dialog', { name: 'Nuevo equipo' });
-  await team.getByLabel('Nombre del equipo').fill('Equipo de pruebas');
+  await team.getByLabel('Nombre del equipo').fill(teamName);
   await team.getByLabel('Integrantes').selectOption({ label: 'Sofía Pruebas · Aprendiz' });
   await team.getByRole('button', { name: 'Añadir' }).click();
   await team.getByLabel('Responsabilidad de Sofía Pruebas').fill('Validación');
   await team.getByRole('button', { name: 'Crear equipo' }).click();
-  await expect(page.getByRole('heading', { name: 'Equipo de pruebas' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: teamName })).toBeVisible();
 
   await page.getByLabel('Cuenta de Valentina Ruiz').click();
   await page.getByRole('button', { name: 'Cerrar sesión' }).click();
   await expect(page.getByRole('heading', { name: 'Iniciar sesión' })).toBeVisible();
   await page.reload();
-  await page.getByLabel('Correo electrónico').fill('sofia-pruebas@forma.demo');
+  await page.getByLabel('Correo electrónico').fill(learnerEmail);
+  await page.getByLabel('Contraseña').fill('ClaveIncorrecta123!');
+  await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText(/incorrectos/i);
+
   await page.getByLabel('Contraseña').fill(demoPassword);
   await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Hola, Sofía.' })).toBeVisible();
   await page.goto('/#/equipos');
-  await expect(page.getByRole('heading', { name: 'Equipo de pruebas' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: teamName })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Crear cuenta' })).toHaveCount(0);
+  expect(errors).toEqual([]);
 });
 
 test('submits a learner evidence, reviews it, and saves an editable story', async ({ page }) => {
@@ -167,6 +197,64 @@ test('submits a learner evidence, reviews it, and saves an editable story', asyn
   await expect(chat.getByRole('heading', { name: 'Tutor Aprendiz' })).toBeVisible();
   await chat.getByRole('button', { name: '¿Cuáles son mis tareas pendientes o bloqueadas?' }).click();
   await expect(chat.getByText('Respuesta local · PostgreSQL')).toBeVisible();
+});
+
+test('toggles light/dark theme, previews PDF inline, uses Ctrl+K search and confirms draft deletion', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Hola, Valentina.' })).toBeVisible();
+
+  // Tema claro / oscuro + meta theme-color + persistencia
+  await page.getByRole('button', { name: 'Cambiar tema visual' }).click();
+  expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
+  expect(await page.locator('meta[name="theme-color"]').getAttribute('content')).toBe('#f7f6fa');
+  await page.reload();
+  expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('light');
+  await page.getByRole('button', { name: 'Cambiar tema visual' }).click();
+  expect(await page.evaluate(() => document.documentElement.dataset.theme)).toBe('dark');
+
+  // Búsqueda global Ctrl+K
+  await page.keyboard.press('Control+k');
+  const searchBox = page.getByRole('textbox', { name: /Buscar proyectos, tareas o equipos/i });
+  await expect(searchBox).toBeVisible();
+  await searchBox.fill('Plantas en Casa');
+  await page.getByRole('button', { name: /Plantas en Casa/ }).first().click();
+  await expect(page.getByRole('heading', { name: 'Plantas en Casa' })).toBeVisible();
+
+  // Subida y vista previa PDF real
+  await page.goto('/#/evidencias/project-plantas');
+  await page.getByRole('button', { name: 'Subir evidencia', exact: true }).click();
+  const upload = page.getByRole('dialog', { name: 'Subir evidencia' });
+  const pdfTitle = `Acta PDF ${Date.now()}`;
+  await upload.getByLabel('Título').fill(pdfTitle);
+  await upload.getByLabel('Seleccionar archivo').setInputFiles({
+    name: 'acta-prueba.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF'),
+  });
+  await upload.getByRole('button', { name: 'Enviar evidencia' }).click();
+  const pdfArticle = page.getByRole('article').filter({ hasText: pdfTitle });
+  await expect(pdfArticle).toBeVisible();
+  await pdfArticle.getByRole('button', { name: 'Ver' }).click();
+  const preview = page.getByRole('dialog', { name: pdfTitle });
+  await expect(preview.locator('iframe.mod-preview-pdf')).toBeVisible();
+  await preview.getByRole('button', { name: 'Cerrar', exact: true }).first().click();
+
+  // ConfirmDialog al borrar borrador IA + Chatbot badge de proyecto
+  await page.goto('/#/asistente/project-plantas');
+  await page.getByRole('button', { name: 'Generar borrador' }).click();
+  await expect(page.getByLabel('Contenido del borrador')).toHaveValue(/criterios/i);
+  await page.getByRole('button', { name: 'Guardar borrador' }).click();
+  await page.getByRole('button', { name: 'Eliminar borrador' }).first().click();
+  const confirmDlg = page.getByRole('dialog', { name: 'Eliminar borrador' });
+  await expect(confirmDlg).toBeVisible();
+  await confirmDlg.getByRole('button', { name: 'Eliminar', exact: true }).click();
+  await expect(confirmDlg).toBeHidden();
+
+  await page.getByRole('button', { name: 'Copiloto IA' }).click();
+  await expect(page.getByText('Ámbito: Plantas en Casa')).toBeVisible();
+  expect(errors).toEqual([]);
 });
 
 test('records project work, enforces membership, and drafts from project records', async ({ playwright, baseURL }) => {

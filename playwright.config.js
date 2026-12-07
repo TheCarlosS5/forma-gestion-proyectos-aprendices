@@ -23,6 +23,7 @@ export default defineConfig({
       PGLITE_DIR: 'memory://',
       AI_API_KEY: '',
       OPENAI_API_KEY: '',
+      FORMA_AI_COOLDOWN_MS: '0',
     },
   },
 });
